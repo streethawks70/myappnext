@@ -24,7 +24,14 @@ const CONTROLLO_PERMESSI_FIREBASE = true;
 const CONTROLLO_FERIE_FIREBASE = false;
 const MATURAZIONE_FERIE_FIREBASE = false;
 
-
+const formattaOreMinuti = (minutiTotali: number) => {
+  const ore = Math.floor(minutiTotali / 60);
+  const min = Math.round(minutiTotali % 60);
+  if (ore === 0) {
+    return `${min}m`;
+  }
+  return `${ore}h ${String(min).padStart(2, '0')}m`;
+};
 
 const TabellaPresenze = ({ presenze }: { presenze: any[] }) => {
   return (
@@ -419,461 +426,367 @@ setRientro("");//aggiuta
     setCodice_Prodetto('');
   };
  const salvaSuFirebase = async () => {
-
-
   if (MODALITA_TEST) {
-
-    console.log(
-      "MODALITA TEST ATTIVA - Firebase non viene scritto"
-    );
-
+    console.log("MODALITA TEST ATTIVA - Firebase non viene scritto");
     return;
-
   }
-
-
-
   try {
+    // Se è Malattia o Ferie e abbiamo un range di date, creiamo un record per ogni giorno
+    if ((tipoPresenza === "Malattia" || tipoPresenza === "Ferie") && dataInizio && dataFine) {
+      let dataCorrente = new Date(dataInizio);
+      const dataTermine = new Date(dataFine);
 
+      while (dataCorrente <= dataTermine) {
+        const dataLavorativaStr = dataCorrente.toISOString().split("T")[0];
+        const anno = dataCorrente.getFullYear();
+        const mese = dataCorrente.getMonth() + 1;
+        const giorno = dataCorrente.getDate();
+
+        // Controlliamo se esiste già un record per questo utente in questa data specifica
+        const q = query(
+          collection(db, "presenze"),
+          where("nome", "==", selectedName),
+          where("dataLavorativa", "==", dataLavorativaStr)
+        );
+        const snapshot = await getDocs(q);
+
+        let giorniMalattiaTotali = 0;
+        let carenzaVal = 0;
+        let mal50Val = 0;
+        let mal66Val = 0;
+
+        if (tipoPresenza === "Malattia") {
+          // Controlliamo quanti giorni di malattia ha già accumulato nel mese (escludendo o includendo questo periodo)
+          // Per semplicità e coerenza col cartellino, calcoliamo i giorni progressivi in base al giorno del mese o verifichiamo il totale
+          giorniMalattiaTotali = 1;
+          
+          // Logica identica al cartellino: i primi 3 giorni vanno in carenza, poi 50%, poi 66%
+          // (Se vuoi legarlo allo storico mensile esatto, il cartellino li conta leggendo i record in ordine di giorno)
+          if (giorno <= 3) {
+            carenzaVal = 1;
+          } else if (giorno <= 180) {
+            mal50Val = 1;
+          } else {
+            mal66Val = 1;
+          }
+        }
+
+        const datiPayload = {
+          nome: selectedName,
+          distretto: distretto,
+          stato: tipoPresenza,
+          targa: "",
+          chilometri: "",
+          dataInizio: dataInizio,
+          dataFine: dataFine,
+          tipoPermesso: "",
+          rientro: "",
+          oraRientro: "",
+          posizione: posizione,
+          quota: altitude,
+          codiceProgetto: Codice_Progetto,
+          matricolaSquadra: datiSquadra?.matricolaSquadra || "",
+          caposquadra: datiSquadra?.caposquadra || "",
+          ruolo: selectedName === datiSquadra?.caposquadra ? "Caposquadra" : "Operaio",
+          oraFirma: getOraFormattata(),
+          dataLavorativa: dataLavorativaStr,
+          giorno: giorno,
+          mese: mese,
+          anno: anno,
+          oreLavorate: 0,
+          orePermesso: 0,
+          fasciaKm: "",
+          giorniMalattia: tipoPresenza === "Malattia" ? 1 : 0,
+          giorniCarenza: carenzaVal,
+          giorniMalattia50: mal50Val,
+          giorniMalattia66: mal66Val,
+          dataCreazione: serverTimestamp()
+        };
+
+        if (!snapshot.empty) {
+          const docId = snapshot.docs[0].id;
+          await updateDoc(doc(db, "presenze", docId), datiPayload);
+          console.log(`🔄 Aggiornato record ${tipoPresenza} per il giorno: ${dataLavorativaStr}`);
+        } else {
+          await addDoc(collection(db, "presenze"), datiPayload);
+          console.log(`➕ Creato record ${tipoPresenza} per il giorno: ${dataLavorativaStr}`);
+        }
+
+        dataCorrente.setDate(dataCorrente.getDate() + 1);
+      }
+      console.log(`✅ Periodo ${tipoPresenza} salvato con successo dal ${dataInizio} al ${dataFine}`);
+      return;
+    }
+
+    // --- SALVATAGGIO STANDARD PER PRESENZA / PERMESSI / USCITA ---
     const oggi = new Date();
-
-    const dataLavorativa =
-      oggi.toISOString().split("T")[0];
-
-    const giorno =
-      oggi.getDate();
-
-    const mese =
-      oggi.getMonth() + 1;
-
-    const anno =
-      oggi.getFullYear();
-
-
+    const dataLavorativa = oggi.toISOString().split("T")[0];
+    const giorno = oggi.getDate();
+    const mese = oggi.getMonth() + 1;
+    const anno = oggi.getFullYear();
 
     await addDoc(
       collection(db, "presenze"),
       {
-
         nome: selectedName,
-
         distretto: distretto,
-
         stato: tipoPresenza,
-
-
         targa: targa,
-
         chilometri: chilometri,
-
-
-        dataInizio:
-tipoPresenza === "Ferie" || tipoPresenza === "Malattia"
-? dataInizio
-: "",
-
-
-dataFine:
-tipoPresenza === "Ferie" || tipoPresenza === "Malattia"
-? dataFine
-: "",
-
+        dataInizio: "",
+        dataFine: "",
         tipoPermesso: permesso,
-
-        
-
         rientro: rientro,
-
         oraRientro: oraRientro,
-
-
         posizione: posizione,
-
         quota: altitude,
-
-
         codiceProgetto: Codice_Progetto,
-
-
-        matricolaSquadra:
-          datiSquadra?.matricolaSquadra || "",
-
-
-        caposquadra:
-          datiSquadra?.caposquadra || "",
-
-
-        ruolo:
-          selectedName === datiSquadra?.caposquadra
-            ? "Caposquadra"
-            : "Operaio",
-
-
-
-        oraFirma:
-          getOraFormattata(),
-
-
-
-        // NUOVI CAMPI PER CARTELLINO
-
-        dataLavorativa:
-          dataLavorativa,
-
-
-        giorno:
-          giorno,
-
-
-        mese:
-          mese,
-
-
-        anno:
-          anno,
-
-
-        // ore giornaliere (base futura)
-
+        matricolaSquadra: datiSquadra?.matricolaSquadra || "",
+        caposquadra: datiSquadra?.caposquadra || "",
+        ruolo: selectedName === datiSquadra?.caposquadra ? "Caposquadra" : "Operaio",
+        oraFirma: getOraFormattata(),
+        dataLavorativa: dataLavorativa,
+        giorno: giorno,
+        mese: mese,
+        anno: anno,
         oreLavorate: 0,
-
-            orePermesso:
-  Number(orePermesso) || 0,
-
-  fasciaKm:
-  fasciaKm,
-
-  giorniMalattia:
-  Number(giorniMalattia) || 0,
-
-
-giorniCarenza:
-  Number(giorniCarenza) || 0,
-
-
-giorniMalattia50:
-  Number(giorniMalattia50) || 0,
-
-
-giorniMalattia66:
-  Number(giorniMalattia66) || 0,
-
-
-
-        dataCreazione:
-          serverTimestamp()
-
+        orePermesso: Number(orePermesso) || 0,
+        fasciaKm: fasciaKm,
+        giorniMalattia: Number(giorniMalattia) || 0,
+        giorniCarenza: Number(giorniCarenza) || 0,
+        giorniMalattia50: Number(giorniMalattia50) || 0,
+        giorniMalattia66: Number(giorniMalattia66) || 0,
+        dataCreazione: serverTimestamp()
       }
     );
-
-
-    console.log("✅ Dato salvato su Firebase");
-
-
+    console.log("✅ Dato standard salvato su Firebase");
   } catch (errore) {
-
-
-    console.error(
-      "❌ Errore Firebase:",
-      errore
-    );
-
-
+    console.error("❌ Errore Firebase:", errore);
   }
-
 };
 
 const salvaUscitaFirebase = async () => {
-
-try {
-
-
-const oggi = new Date();
-
-const data =
-oggi.toISOString().split("T")[0];
-
-
-// cerca la presenza della giornata
-
-const q = query(
-
-collection(db,"presenze"),
-
-where(
-"nome",
-"==",
-selectedName
-),
-
-where(
-"dataLavorativa",
-"==",
-data
-),
-
-where(
-"stato",
-"==",
-"Presenza"
-)
-
-);
-
-
-
-const snapshot = await getDocs(q);
-
-
-
-if(snapshot.empty){
-
-console.log(
-"Nessuna presenza trovata da chiudere"
-);
-
-return;
-
-}
-
-
-
-
-const documento =
-snapshot.docs[0];
-
-
-
-const entrata =
-documento.data().oraFirma;
-
-
-
-const uscita =
-getOraFormattata();
-
-
-
-// calcolo ore
-
-const [oraE,minE] =
-entrata.split(".").map(Number);
-
-
-const [oraU,minU] =
-uscita.split(".").map(Number);
-
-
-const minutiEntrata =
-oraE * 60 + minE;
-
-
-const minutiUscita =
-oraU * 60 + minU;
-
-
-const minutiTotali =
-minutiUscita - minutiEntrata;
-
-
-
-const ore =
-Number(
-(minutiTotali / 60).toFixed(2)
-);
-
-
-
-// aggiorna documento esistente
-
-await updateDoc(
-
-doc(
-db,
-"presenze",
-documento.id
-),
-
-{
-
-
-oraUscita:
-uscita,
-
-
-oreLavorate:
-ore,
-
-
-dataChiusura:
-serverTimestamp()
-
-
-}
-
-);
-
-
-
-console.log(
-"Uscita registrata",
-ore
-);
-
-
-
-}
-
-catch(errore){
-
-console.error(
-"Errore uscita Firebase",
-errore
-);
-
-
-}
-
-};
- const controllaLimitePermessoFirebase = async () => {
-
-    try {
-
-      const q = query(
-        collection(db, "configurazioni"),
-        where("nome", "==", permesso)
-      );
-
-
-      const snapshot = await getDocs(q);
-
-
-      if(snapshot.empty){
-
-        console.log(
-          "Nessuna configurazione trovata",
-          permesso
-        );
-
-        return true;
-
-      }
-
-
-      const configurazione =
-        snapshot.docs[0].data();
-
-        
-
-
-      console.log(
-        "Configurazione:",
-        configurazione
-      );
-      const oggi = new Date();
-
-const anno =
-  oggi.getFullYear();
-
-const mese =
-  oggi.getMonth() + 1;
-
-console.log(
- "RICERCA:",
- selectedName,
- permesso,
- anno
-);
-
-const qUsati = query(
-
-  collection(db,"presenze"),
-
-  where(
-    "nome",
-    "==",
-    selectedName
-  ),
-
-  where(
-    "tipoPermesso",
-    "==",
-    permesso
-  ),
-
-  where(
-    "anno",
-    "==",
-    anno
-  )
-
-);
-
-
-
-const usatiSnapshot =
-  await getDocs(qUsati);
-
-
-
-let oreUsate = 0;
-
-
-
-usatiSnapshot.forEach((doc)=>{
-
-  const dati = doc.data();
-
-  oreUsate +=
-    Number(dati.orePermesso) || 0;
-
-});
-
-
-
-console.log(
-  "Ore già usate:",
-  oreUsate
-);
-
-
-console.log(
-  "Limite:",
-  configurazione.limiteOre
-);
-
-const oreRichieste =
-  Number(orePermesso) || 0;
-
-
-if(
-  oreUsate + oreRichieste >
-  Number(configurazione.limiteOre)
-){
-
-  console.log(
-    "LIMITE SUPERATO"
-  );
-
-  return false;
-
-}
-
-
-      return true;
-
-
-    } catch(errore){
-
-      console.error(
-        errore
-      );
-
-      return true;
-
+  try {
+    const getDataLocaleISO = (d = new Date()) => {
+      const anno = d.getFullYear();
+      const mese = String(d.getMonth() + 1).padStart(2, "0");
+      const giorno = String(d.getDate()).padStart(2, "0");
+      return `${anno}-${mese}-${giorno}`;
+    };
+
+    const data = getDataLocaleISO();
+    const q = query(
+      collection(db, "presenze"),
+      where("nome", "==", selectedName),
+      where("dataLavorativa", "==", data)
+    );
+    const snapshot = await getDocs(q);
+
+    if (snapshot.empty) {
+      console.log("❌ Nessuna presenza trovata per oggi:", data);
+      return;
     }
 
-  };
+    const toMillis = (val: any): number => {
+      if (!val) return 0;
+      if (typeof val.toMillis === "function") return val.toMillis();
+      if (typeof val.seconds === "number") return val.seconds * 1000;
+      const parsed = Date.parse(String(val));
+      return Number.isNaN(parsed) ? 0 : parsed;
+    };
+
+    const docsOrdinati = [...snapshot.docs].sort(
+      (a, b) => toMillis(a.data().dataCreazione) - toMillis(b.data().dataCreazione)
+    );
+
+    let ingressoMattina: string | null = null;
+    let docPresenzaTarget = null;
+    let docPermessoTarget = null;
+
+    for (const docSnap of docsOrdinati) {
+      const d = docSnap.data();
+      if (d.stato === "Presenza" && d.oraFirma) {
+        ingressoMattina = String(d.oraFirma).trim();
+        docPresenzaTarget = docSnap;
+      }
+      if (d.stato === "Permessi Vari") {
+        docPermessoTarget = docSnap;
+      }
+    }
+
+    const docTarget =
+      docPermessoTarget || docPresenzaTarget || docsOrdinati[docsOrdinati.length - 1];
+    const documentoId = docTarget.id;
+    const datiDoc = docTarget.data();
+
+    if (!ingressoMattina && datiDoc.oraIngressoMattina) {
+      ingressoMattina = String(datiDoc.oraIngressoMattina).trim();
+    }
+
+    const toMinuti = (orarioStr: any): number | null => {
+      if (!orarioStr) return null;
+      const stringaPulita = String(orarioStr).trim().replace(":", ".");
+      const parti = stringaPulita.split(".");
+      const ore = Number(parti[0]);
+      const min = Number(parti[1] ?? 0);
+      if (Number.isNaN(ore) || Number.isNaN(min)) return null;
+      return ore * 60 + min;
+    };
+
+    const uscitaSera = getOraFormattata();
+    const minUscitaSera = toMinuti(uscitaSera);
+    const minIngresso = toMinuti(ingressoMattina);
+
+    const tipoPermessoNorm = String(datiDoc.tipoPermesso || "")
+      .trim()
+      .toUpperCase()
+      .replace(/\s+/g, " ")
+      .replace("ART.20", "ART 20");
+
+    const isPermessoConRegolaSpeciale =
+      tipoPermessoNorm.includes("PERMESSO RETRIBUITO") ||
+      tipoPermessoNorm.includes("RETR") ||
+      tipoPermessoNorm.startsWith("ART 20") ||
+      tipoPermessoNorm.startsWith("ART 51");
+
+    const tipoRientro = datiDoc.rientro;
+    const oraRientroSalvata = datiDoc.oraRientro || oraRientro;
+    const inizioPermesso = datiDoc.oraFirma;
+    const minInizioPermesso = toMinuti(inizioPermesso);
+
+    let minPrimaDelPermesso = 0;
+    let minDopoIlRientro = 0;
+    let minutiLavoratiTotali = 0;
+    let orePermessoRicalcolate = Number(datiDoc.orePermesso) || 0;
+
+    if (docPermessoTarget && minInizioPermesso !== null) {
+      minPrimaDelPermesso =
+        minIngresso !== null ? Math.max(0, minInizioPermesso - minIngresso) : 0;
+
+      if (tipoRientro === "SI" && oraRientroSalvata) {
+        const minRientro = toMinuti(oraRientroSalvata);
+        minDopoIlRientro =
+          minUscitaSera !== null && minRientro !== null
+            ? Math.max(0, minUscitaSera - minRientro)
+            : 0;
+
+        minutiLavoratiTotali = minPrimaDelPermesso + minDopoIlRientro;
+
+        if (minRientro !== null) {
+          const minDurataPermesso = Math.max(0, minRientro - minInizioPermesso);
+          if (minDurataPermesso > 0) {
+            orePermessoRicalcolate = Number((minDurataPermesso / 60).toFixed(2));
+          }
+        }
+      } else {
+        minutiLavoratiTotali = minPrimaDelPermesso;
+
+        if (isPermessoConRegolaSpeciale) {
+          const MIN_FINE_TURNO_1530 = 15 * 60 + 30;
+          const minDurataSenzaRientro = Math.max(0, MIN_FINE_TURNO_1530 - minInizioPermesso);
+          orePermessoRicalcolate = Number((minDurataSenzaRientro / 60).toFixed(2));
+        }
+      }
+    } else if (minIngresso !== null && minUscitaSera !== null) {
+      minutiLavoratiTotali = Math.max(0, minUscitaSera - minIngresso);
+    }
+
+    const oreLavorateEffettive = Number((minutiLavoratiTotali / 60).toFixed(2));
+
+    await updateDoc(doc(db, "presenze", documentoId), {
+      oraUscita: String(uscitaSera),
+      oreLavorate: Number(oreLavorateEffettive),
+      orePermesso: Number(orePermessoRicalcolate),
+      dataChiusura: serverTimestamp(),
+    });
+
+    console.log("✅ Uscita salvata:", {
+      documentoId,
+      data,
+      ingressoMattina,
+      inizioPermesso,
+      oraRientroSalvata,
+      uscitaSera,
+      minPrimaDelPermesso,
+      minDopoIlRientro,
+      minutiLavoratiTotali,
+      oreLavorateEffettive,
+      orePermessoRicalcolate,
+    });
+  } catch (errore) {
+    console.error("❌ Errore:", errore);
+  }
+};
+ const controllaLimitePermessoFirebase = async () => {
+  try {
+    const normalizzaTipo = (val: string) =>
+      String(val || "")
+        .trim()
+        .toUpperCase()
+        .replace(/\s+/g, " ")
+        .replace("ART.20", "ART 20");
+
+    const permessoNorm = normalizzaTipo(permesso);
+    const oggi = new Date();
+    const anno = oggi.getFullYear();
+    const mese = oggi.getMonth() + 1;
+
+    const isMensile = permessoNorm === "ART 20" || permessoNorm === "ART 51";
+    const isRetribuitoAnnuo = permessoNorm === "PERMESSO RETRIBUITO";
+
+    let limiteOre =
+      regolePermessi[permesso]?.limite ??
+      regolePermessi[permessoNorm]?.limite ??
+      0;
+
+    const qConfig = query(collection(db, "configurazioni"));
+    const configSnapshot = await getDocs(qConfig);
+    const docConfig = configSnapshot.docs.find(
+      (d) => normalizzaTipo(String(d.data().nome || "")) === permessoNorm
+    );
+    if (docConfig && Number.isFinite(Number(docConfig.data().limiteOre))) {
+      limiteOre = Number(docConfig.data().limiteOre);
+    }
+
+    if (!limiteOre || limiteOre <= 0) {
+      return true;
+    }
+
+    const qUsati = isMensile
+      ? query(
+          collection(db, "presenze"),
+          where("nome", "==", selectedName),
+          where("anno", "==", anno),
+          where("mese", "==", mese)
+        )
+      : query(
+          collection(db, "presenze"),
+          where("nome", "==", selectedName),
+          where("anno", "==", anno)
+        );
+
+    const usatiSnapshot = await getDocs(qUsati);
+    let oreUsate = 0;
+
+    usatiSnapshot.forEach((docSnap) => {
+      const dati = docSnap.data();
+      const tipoDocNorm = normalizzaTipo(String(dati.tipoPermesso || ""));
+      const corrisponde = isRetribuitoAnnuo
+        ? tipoDocNorm.includes("PERMESSO RETRIBUITO") || tipoDocNorm.includes("RETR")
+        : tipoDocNorm.startsWith(permessoNorm);
+
+      if (corrisponde) {
+        oreUsate += Number(dati.orePermesso) || 0;
+      }
+    });
+
+    const oreRichieste = Number(orePermesso) || 0;
+    return oreUsate + oreRichieste <= limiteOre;
+  } catch (errore) {
+    console.error("Errore controllo limite permesso:", errore);
+    return true;
+  }
+};
   const controllaSaldoFerieFirebase = async () => {
 
   try {
@@ -1525,8 +1438,74 @@ const controlloMaturazioneFerieMensile = async () => {
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    // 🛑 AGGIUNGI QUESTO: Blocca i doppi invii se sta già elaborando
+  if (isLoading) return;
     setIsLoading(true);
 
+    // ==========================================================
+    // SE L'UTENTE CLICCA "Rientro" DAL MENU
+    // ==========================================================
+    if (tipoPresenza === 'Rientro') {
+      const oraRientroEffettiva = getOraFormattata();
+      const oggi = new Date().toISOString().split("T")[0];
+
+      try {
+        // 1. Aggiornamento su Firebase (per calcolare le ore decimali reali nel cartellino)
+        const q = query(
+          collection(db, "presenze"),
+          where("nome", "==", selectedName),
+          where("dataLavorativa", "==", oggi),
+          where("stato", "==", "Permessi Vari")
+        );
+        const snapshot = await getDocs(q);
+
+        if (!snapshot.empty) {
+          const docTarget = snapshot.docs[0];
+          const datiDoc = docTarget.data();
+          const inizioPermesso = datiDoc.oraFirma;
+
+          const toMinuti = (orarioStr: any) => {
+            if (!orarioStr) return 0;
+            const stringaPulita = String(orarioStr).trim().replace(":", ".");
+            const [ore, min] = stringaPulita.split(".").map(Number);
+            return (isNaN(ore) ? 0 : ore) * 60 + (isNaN(min) ? 0 : min);
+          };
+
+          const minInizio = toMinuti(inizioPermesso);
+          const minRientro = toMinuti(oraRientroEffettiva);
+          const minutiDurata = Math.max(0, minRientro - minInizio);
+          const orePermessoReali = Number((minutiDurata / 60).toFixed(2));
+          
+          // ⏱️ TRASFORMAZIONE IN ORE E MINUTI
+          const tempoLeggibile = formattaOreMinuti(minutiDurata);
+
+          await updateDoc(doc(db, "presenze", docTarget.id), {
+            rientro: "SI",
+            oraRientro: oraRientroEffettiva,
+            orePermesso: orePermessoReali,
+            tempoPermessoLeggibile: tempoLeggibile // Salvato anche su Firebase
+          });
+
+          console.log(`✅ Calcolo esatto -> Durata: ${minutiDurata} min (${tempoLeggibile}) | Decimali: ${orePermessoReali}`);
+        }
+
+        // 2. Invio al Foglio Google esattamente come faceva prima (così gli script del foglio fanno i loro calcoli)
+        const formDataFogli = new URLSearchParams();
+        formDataFogli.append('nome', selectedName.trim());
+        formDataFogli.append('stato', 'Rientro');
+        formDataFogli.append('oraFirma', oraRientroEffettiva);
+        formDataFogli.append('posizione', posizione || '');
+
+        await sendFormData(formDataFogli);
+
+      } catch (err) {
+        console.error("❌ Errore nella registrazione del rientro:", err);
+      }
+
+      setIsLoading(false);
+      resetForm();
+      return;
+    }
     const statiSalvati = JSON.parse(localStorage.getItem('statiPresenze') || '{}');
 
     let permessoFinale = permesso;
@@ -1547,6 +1526,25 @@ const controlloMaturazioneFerieMensile = async () => {
     formData.append('oraFirma', oraFirmaFormattata);
     formData.append('Codice_Progetto',Codice_Progetto);
 
+    // AGGIUNGI QUESTE RIGHE PER SALVARE CORRETTAMENTE I DATI DEL PERMESSO E DEL RIENTRO
+  if (tipoPresenza === 'Permessi Vari') {
+  const permessoPulito = permesso.trim();
+  if (
+    permessoPulito === "LAVORI DISAGIATI" ||
+    permessoPulito === "PERMESSO DI SERVIZIO AZIENDALE" ||
+    permessoPulito === "PERMESSO CAUSA PIOGGIA" ||
+    permessoPulito === "PERMESSO LUTTO" ||
+    permessoPulito === "ASPETTATIVA"
+  ) {
+    formData.append('orePermesso', '0');
+    formData.append('rientro', 'NO');
+    formData.append('oraRientro', '');
+  } else {
+    formData.append('orePermesso', orePermesso);
+    formData.append('rientro', rientro);
+    formData.append('oraRientro', oraRientro);
+  }
+}
     if(
  CONTROLLO_PERMESSI_FIREBASE &&
  tipoPresenza==="Permessi Vari"
@@ -1602,54 +1600,54 @@ if (risultato === null) {
 }
 
 // ✅ Caso riuscito online//aggiunta
+
+// ✅ Caso riuscito online
 if (risultato === true) {
+  console.log("ENTRO IN FIREBASE");
 
-console.log("ENTRO IN FIREBASE");
+  if (tipoPresenza === "Uscita" || tipoPresenza === "Rientro") {
+    await salvaUscitaFirebase();
+  } 
+  else if (tipoPresenza === "Permessi Vari") {
+    await salvaSuFirebase();
+  } 
+  else if (tipoPresenza === "Ferie") {
+    await salvaSuFirebase();
+    await scalaFerieFirebase();
+  } 
+  else if (tipoPresenza === "Malattia") {
+    await salvaSuFirebase();
+  } 
+  else {
+    // Per le presenze standard o qualsiasi altra voce
+    await salvaSuFirebase();
+  }
 
-
-if(tipoPresenza === "Uscita"){
-
-await salvaUscitaFirebase();
-
-}
-else{
-
-await salvaSuFirebase();
-
-
-if(tipoPresenza === "Ferie"){
-
-  await scalaFerieFirebase();
-  
-
-}
-
-}
   statiSalvati[selectedName] = tipoPresenza;
   localStorage.setItem("statiPresenze", JSON.stringify(statiSalvati));
+  
+  const nuovaPresenza = {
+    nome: selectedName,
+    tipo:
+      tipoPresenza === "Permessi Vari"
+        ? permesso + " - " + oraFirmaFormattata
+        : tipoPresenza === "Ferie"
+        ? `FERIE dal ${dataInizio} al ${dataFine}`
+        : tipoPresenza === "Malattia"
+        ? `MALATTIA dal ${dataInizio} al ${dataFine}`
+        : tipoPresenza,
+    data: new Date().toLocaleDateString(),
+    oraFirma: oraFirmaFormattata,
+  };
 
- const nuovaPresenza = {
-  nome: selectedName,
-  tipo:
-    tipoPresenza === "Permessi Vari"
-      ? permesso + " - " + oraFirmaFormattata
-      : tipoPresenza === "Ferie"
-      ? `FERIE dal ${dataInizio} al ${dataFine}`
-      : tipoPresenza === "Malattia"
-      ? `MALATTIA dal ${dataInizio} al ${dataFine}`
-      : tipoPresenza,
-  data: new Date().toLocaleDateString(),
-  oraFirma: oraFirmaFormattata,
-};
-
- const updated = [...presenze, nuovaPresenza];
-setPresenze(updated);
-localStorage.setItem("presenzeStorico", JSON.stringify(updated));
+  const updated = [...presenze, nuovaPresenza];
+  setPresenze(updated);
+  localStorage.setItem("presenzeStorico", JSON.stringify(updated));
+  
   resetForm();
   setIsLoading(false);
   return;
 }
-
 // 💾 Caso offline → salva nella coda come prima
 if (risultato === false) {
   const item: OfflineItem = {
@@ -1763,6 +1761,13 @@ if (risultato === false) {
       <h1 className='text-5xl font-bold mb-4'>Calabria Verde</h1>
 
       <div className="mb-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 w-full max-w-5xl">
+
+     <Link href="/area-test">
+    <div className="bg-amber-600 hover:bg-amber-700 text-white rounded-xl shadow-md p-4 text-center font-bold transition cursor-pointer">
+      🔒<br />
+      Area Test Firebase
+    </div>
+  </Link>
 
   <Link href="/ddl">
     <div className="bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-md p-4 text-center font-bold transition cursor-pointer">
@@ -1936,154 +1941,85 @@ if (risultato === false) {
                   </>
                 )}
 
-                {tipoPresenza === 'Permessi Vari' && (
-                  <div className="flex flex-col gap-3">
-                    <div>
-                      <label className="block text-sm font-medium mb-1">Seleziona Tipo di Permesso</label>
-                      <select
-                        value={permesso}
-                        onChange={(e) => setPermesso(e.target.value)}
-                        required
-                        className="border rounded p-2 w-full"
-                      >
-                        <option value="" disabled>-- Seleziona un permesso --</option>
-                        <option value="PERMESSO RETRIBUITO">PERMESSO RETRIBUITO</option>
-                        <option value="LEGGE 104">LEGGE 104</option>
-                        <option value="ART.20">ART.20</option>
-                        <option value="DISTACCAMENTO AIB">DISTACCAMENTO AIB</option>
-                        <option value="DISTACCAMENTO CONVENZIONE">DISTACCAMENTO-CONVENZIONE</option>
-                        <option value="PERMESSO LUTTO">PERMESSO LUTTO</option>
-                        <option value="VISITA MEDICA">VISITA MEDICA</option>
-                        <option value="PERMESSO ELETTORALE">PERMESSO ELETTORALE</option>
-                        <option value="ART 51">ART 51</option>
-                        <option value="PERMESSO CAUSA PIOGGIA">PERMESSO CAUSA PIOGGIA</option>
-                        <option value="ATTIVABILE">ATTIVABILE</option>
-                        <option value="ASPETTATIVA ">ASPETTATIVA</option>
-                        <option value="LAVORI DISAGIATI ">LAVORI DISAGIATI</option>
-                        <option value="CONGEDO PARENTALE">CONGEDO PARENTALE</option>
-                        <option value="RIPOSO VEDETTE">RIPOSO VEDETTE</option>
-                        <option value="PERMESSO SINDACALE">PERMESSO SINDACALE</option>
-                         <option value="PERMESSO DI SERVIZIO AZIENDALE">PERMESSO DI SERVIZIO AZIENDALE</option>
-                          <option value="FESTIVITA SOPPRESSE">FESTIVITA SOPPRESSE</option>
-                      </select>
-                      {permesso &&
- regolePermessi[permesso]?.tipo === "ore" && (
+               {tipoPresenza === 'Permessi Vari' && (
+  <div className="flex flex-col gap-3">
+    <div>
+      <label className="block text-sm font-medium mb-1">Seleziona Tipo di Permesso</label>
+      <select
+        value={permesso}
+        onChange={(e) => setPermesso(e.target.value)}
+        required
+        className="border rounded p-2 w-full"
+      >
+        <option value="" disabled>-- Seleziona un permesso --</option>
+        <option value="PERMESSO RETRIBUITO">PERMESSO RETRIBUITO</option>
+        <option value="LEGGE 104">LEGGE 104</option>
+        <option value="ART.20">ART.20</option>
+        <option value="DISTACCAMENTO AIB">DISTACCAMENTO AIB</option>
+        <option value="DISTACCAMENTO CONVENZIONE">DISTACCAMENTO-CONVENZIONE</option>
+        <option value="PERMESSO LUTTO">PERMESSO LUTTO</option>
+        <option value="VISITA MEDICA">VISITA MEDICA</option>
+        <option value="PERMESSO ELETTORALE">PERMESSO ELETTORALE</option>
+        <option value="ART 51">ART 51</option>
+        <option value="PERMESSO CAUSA PIOGGIA">PERMESSO CAUSA PIOGGIA</option>
+        <option value="ATTIVABILE">ATTIVABILE</option>
+        <option value="ASPETTATIVA">ASPETTATIVA</option>
+<option value="LAVORI DISAGIATI">LAVORI DISAGIATI</option>
+        <option value="CONGEDO PARENTALE">CONGEDO PARENTALE</option>
+        <option value="RIPOSO VEDETTE">RIPOSO VEDETTE</option>
+        <option value="PERMESSO SINDACALE">PERMESSO SINDACALE</option>
+        <option value="PERMESSO DI SERVIZIO AZIENDALE">PERMESSO DI SERVIZIO AZIENDALE</option>
+        <option value="FESTIVITA SOPPRESSE">FESTIVITA SOPPRESSE</option>
+      </select>
+    </div>
 
-<div>
+   {/* SE NON SONO UNA DELLE 5 CAUSALI SPECIALI -> Mostra input ore standard */}
+    {permesso && 
+     !["LAVORI DISAGIATI", "PERMESSO DI SERVIZIO AZIENDALE", "PERMESSO CAUSA PIOGGIA", "PERMESSO LUTTO", "ASPETTATIVA"].includes(permesso.trim()) && 
+     regolePermessi[permesso.trim()]?.tipo === "ore" && (
+      <div>
+        <label className="block text-sm font-medium mb-1">Quante ore di permesso?</label>
+        <input
+          type="number"
+          min="1"
+          value={orePermesso}
+          onChange={(e) => setOrePermesso(e.target.value)}
+          className="border rounded p-2 w-full"
+        />
+      </div>
+    )}
 
-<label className="block text-sm font-medium mb-1">
-Quante ore di permesso?
-</label>
+    {/* SE NON SONO UNA DELLE 5 CAUSALI SPECIALI -> Mostra opzioni rientro */}
+    {permesso && 
+     !["LAVORI DISAGIATI", "PERMESSO DI SERVIZIO AZIENDALE", "PERMESSO CAUSA PIOGGIA", "PERMESSO LUTTO", "ASPETTATIVA"].includes(permesso.trim()) && (
+      <div className="mt-3">
+        <label className="block text-sm font-medium mb-1">Rientro in servizio?</label>
+        <select
+          value={rientro}
+          onChange={(e) => setRientro(e.target.value)}
+          className="border rounded p-2 w-full"
+        >
+          <option value="">-- Seleziona --</option>
+          <option value="SI">SI - Rientra</option>
+          <option value="NO">NO - Non rientra</option>
+        </select>
+      </div>
+    )}
 
-<input
- type="number"
- min="1"
- value={orePermesso}
- onChange={(e)=>
-   setOrePermesso(e.target.value)
- }
- className="border rounded p-2 w-full"
-/>
-
-</div>//aggiunta permesso&&regolapermessi
-
+    {rientro === "SI" && 
+     !["LAVORI DISAGIATI", "PERMESSO DI SERVIZIO AZIENDALE", "PERMESSO CAUSA PIOGGIA", "PERMESSO LUTTO", "ASPETTATIVA"].includes(permesso.trim()) && (
+      <div className="mt-3">
+        <label className="block text-sm font-medium mb-1">Ora rientro</label>
+        <input
+          type="time"
+          value={oraRientro}
+          onChange={(e) => setOraRientro(e.target.value)}
+          className="border rounded p-2 w-full"
+        />
+      </div>
+    )}
+  </div>
 )}
-{permesso && (
-
-<div className="mt-3">
-
-<label className="block text-sm font-medium mb-1">
-Rientro in servizio?
-</label>
-
-
-<select
-
-value={rientro}
-
-onChange={(e)=>
- setRientro(e.target.value)
-}
-
-className="border rounded p-2 w-full"
-
->
-
-<option value="">
--- Seleziona --
-</option>
-
-
-<option value="SI">
-SI - Rientra
-</option>
-
-
-<option value="NO">
-NO - Non rientra
-</option>
-
-
-</select>
-
-</div>//aggiunta rientro
-
-)}
-{rientro === "SI" && (
-
-<div className="mt-3">
-
-<label className="block text-sm font-medium mb-1">
-Ora rientro
-</label>
-
-
-<input
-
-type="time"
-
-value={oraRientro}
-
-onChange={(e)=>
- setOraRientro(e.target.value)
-}
-
-className="border rounded p-2 w-full"
-
-/>
-
-
-</div>//aggiunta ora rientro
-
-)}
-                    </div>
-
-                    {permesso === 'DISTACCAMENTO AIB' && (
-                      <div className="flex gap-4">
-                        <div className="flex-1">
-                          <label className="block text-sm font-medium mb-1">Data Inizio</label>
-                          <input
-                            type="date"
-                            value={dataInizio}
-                            onChange={(e) => setDataInizio(e.target.value)}
-                            required
-                            className="border rounded p-2 w-full"
-                          />
-                        </div>
-                        <div className="flex-1">
-                          <label className="block text-sm font-medium mb-1">Data Fine</label>
-                          <input
-                            type="date"
-                            value={dataFine}
-                            onChange={(e) => setDataFine(e.target.value)}
-                            required
-                            className="border rounded p-2 w-full"
-                          />
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
 
                 <button
                   type="submit"

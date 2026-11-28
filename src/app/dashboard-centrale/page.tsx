@@ -598,29 +598,27 @@ p.matricolaSquadra === matricola
 
 
 };
+
 const squadreFiltrate = squadre.filter((squadra) => {
 
-  if (ricerca.trim() === "") return true;
+  const testo = ricerca.trim().toLowerCase();
 
-  const testo = ricerca.toLowerCase();
+  if (testo === "") return true;
 
-  return (
+  const campi = [
+    squadra.caposquadra,
+    squadra.numeroSquadra,
+    squadra.matricola,
+    squadra.distretto,
+    ...(Array.isArray(squadra.operai) ? squadra.operai : [])
+  ];
 
-    squadra.caposquadra.toLowerCase().includes(testo) ||
-
-    squadra.numeroSquadra.toLowerCase().includes(testo) ||
-
-    squadra.matricola.toLowerCase().includes(testo) ||
-
-    squadra.distretto.toLowerCase().includes(testo) ||
-
-    squadra.operai.some(operaio =>
-      operaio.toLowerCase().includes(testo)
-    )
-
+  return campi.some(campo =>
+    String(campo ?? "").toLowerCase().includes(testo)
   );
 
 });
+
 return(
 
 <div className="min-h-screen bg-gray-100 p-6">
@@ -656,18 +654,19 @@ Nessuna assegnazione trovata
 <>
 
 
-<h1 className="text-3xl font-bold mb-4">
 
- <input
+<h1 className="text-3xl font-bold mb-4">
+  Dashboard Super User - Tutti i Distretti
+</h1>
+
+<input
   type="text"
   placeholder="🔎 Cerca operaio, caposquadra, matricola o squadra..."
   value={ricerca}
   onChange={(e) => setRicerca(e.target.value)}
   className="border rounded p-3 w-full mb-6"
 />
-Dashboard Super User - Tutti i Distretti
 
-</h1>
 
 
 
