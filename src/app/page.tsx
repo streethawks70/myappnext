@@ -1436,6 +1436,76 @@ const controlloMaturazioneFerieMensile = async () => {
 
 };
 
+const verificaDuplicatiGiornata = async (): Promise<string | null> => {
+    const tipoNorm = String(tipoPresenza || "").trim().toUpperCase();
+    const isPresenza = tipoNorm === "PRESENZA";
+    const isPermesso = tipoNorm === "PERMESSI VARI";
+
+    if (!isPresenza && !isPermesso) {
+      return null;
+    }
+
+    const nomePulito = String(selectedName || "").trim();
+    const nomeNorm = nomePulito.toUpperCase();
+    const oggi = new Date().toISOString().split("T")[0];
+
+    // Controllo su eventuale coda offline in attesa di invio
+    const giaInOffline = offlineQueue.some((item) => {
+      const getVal = (k: string) => {
+        const found = item.data.find(([key]) => key === k);
+        return found ? found[1] : "";
+      };
+      const nomeItem = String(getVal("nome") || "").trim().toUpperCase();
+      const statoItem = String(getVal("stato") || "").trim().toUpperCase();
+      if (nomeItem !== nomeNorm) return false;
+      if (isPresenza && statoItem === "PRESENZA") return true;
+      if (isPermesso && statoItem === "PERMESSI VARI") return true;
+      return false;
+    });
+
+    if (giaInOffline) {
+      return isPresenza
+        ? `❌ ${nomePulito} ha già una presenza registrata oggi (in coda offline). Non è possibile firmare due volte.`
+        : `❌ ${nomePulito} ha già un permesso registrato oggi (in coda offline). È ammesso un solo permesso al giorno.`;
+    }
+
+    // Controllo su Firestore per la data odierna
+    try {
+      const q = query(
+        collection(db, "presenze"),
+        where("nome", "==", nomePulito),
+        where("dataLavorativa", "==", oggi)
+      );
+      const snapshot = await getDocs(q);
+
+      if (!snapshot.empty) {
+        const docsOggi = snapshot.docs.map((d) => d.data());
+
+        if (isPresenza) {
+          const haGiaPresenza = docsOggi.some(
+            (d) => String(d.stato || "").trim().toUpperCase() === "PRESENZA"
+          );
+          if (haGiaPresenza) {
+            return `❌ ${nomePulito} ha già firmato la presenza oggi. Non è possibile registrare due presenze nello stesso giorno.`;
+          }
+        }
+
+        if (isPermesso) {
+          const haGiaPermesso = docsOggi.some(
+            (d) => String(d.stato || "").trim().toUpperCase() === "PERMESSI VARI"
+          );
+          if (haGiaPermesso) {
+            return `❌ ${nomePulito} ha già usufruito di un permesso oggi. È ammesso un solo permesso al giorno.`;
+          }
+        }
+      }
+    } catch (errore) {
+      console.error("❌ Errore verifica duplicati su Firebase:", errore);
+    }
+
+    return null;
+  };
+
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     // 🛑 AGGIUNGI QUESTO: Blocca i doppi invii se sta già elaborando
@@ -1504,6 +1574,13 @@ const controlloMaturazioneFerieMensile = async () => {
 
       setIsLoading(false);
       resetForm();
+      return;
+    }
+
+    const erroreDuplicato = await verificaDuplicatiGiornata();
+    if (erroreDuplicato) {
+      alert(erroreDuplicato);
+      setIsLoading(false);
       return;
     }
     const statiSalvati = JSON.parse(localStorage.getItem('statiPresenze') || '{}');
