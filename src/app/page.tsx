@@ -2052,7 +2052,7 @@ if (risultato === false) {
 
    {/* SE NON SONO UNA DELLE 5 CAUSALI SPECIALI -> Mostra input ore standard */}
     {permesso && 
-     !["LAVORI DISAGIATI", "PERMESSO DI SERVIZIO AZIENDALE", "PERMESSO CAUSA PIOGGIA", "PERMESSO LUTTO", "ASPETTATIVA"].includes(permesso.trim()) && 
+     !["LAVORI DISAGIATI", "PERMESSO DI SERVIZIO AZIENDALE", "PERMESSO CAUSA PIOGGIA", "PERMESSO LUTTO", "ASPETTATIVA","RIPOSO VEDETTE"].includes(permesso.trim()) && 
      regolePermessi[permesso.trim()]?.tipo === "ore" && (
       <div>
         <label className="block text-sm font-medium mb-1">Quante ore di permesso?</label>
@@ -2068,7 +2068,7 @@ if (risultato === false) {
 
     {/* SE NON SONO UNA DELLE 5 CAUSALI SPECIALI -> Mostra opzioni rientro */}
     {permesso && 
-     !["LAVORI DISAGIATI", "PERMESSO DI SERVIZIO AZIENDALE", "PERMESSO CAUSA PIOGGIA", "PERMESSO LUTTO", "ASPETTATIVA"].includes(permesso.trim()) && (
+     !["LAVORI DISAGIATI", "PERMESSO DI SERVIZIO AZIENDALE", "PERMESSO CAUSA PIOGGIA", "PERMESSO LUTTO", "ASPETTATIVA","RIPOSO VEDETTE"].includes(permesso.trim()) && (
       <div className="mt-3">
         <label className="block text-sm font-medium mb-1">Rientro in servizio?</label>
         <select
@@ -2084,7 +2084,7 @@ if (risultato === false) {
     )}
 
     {rientro === "SI" && 
-     !["LAVORI DISAGIATI", "PERMESSO DI SERVIZIO AZIENDALE", "PERMESSO CAUSA PIOGGIA", "PERMESSO LUTTO", "ASPETTATIVA"].includes(permesso.trim()) && (
+     !["LAVORI DISAGIATI", "PERMESSO DI SERVIZIO AZIENDALE", "PERMESSO CAUSA PIOGGIA", "PERMESSO LUTTO", "ASPETTATIVA","RIPOSO VEDETTE"].includes(permesso.trim()) && (
       <div className="mt-3">
         <label className="block text-sm font-medium mb-1">Ora rientro</label>
         <input

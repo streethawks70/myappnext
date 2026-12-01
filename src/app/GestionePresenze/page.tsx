@@ -110,6 +110,7 @@ const [matricolaCaposquadraNuovo, setMatricolaCaposquadraNuovo] = useState("");
 
 const [operaioDaAggiungere, setOperaioDaAggiungere] = useState("");
 const [squadraDestinazioneAggiunta, setSquadraDestinazioneAggiunta] = useState("");
+const [cercaNomeOperaio, setCercaNomeOperaio] = useState("");
 
 
 const creaNuovaSquadra = async () => {
@@ -1023,31 +1024,61 @@ Area Amministratore
     </div>
 
     {/* Se seleziona "Preleva", mostra la lista di spunta degli operai esistenti */}
-    {modoCreazione === "preleva" && (
-      <div className="bg-white p-3 border rounded max-h-60 overflow-y-auto space-y-2">
-        <p className="text-sm font-bold text-gray-700 mb-2">Seleziona gli operai da includere nella nuova squadra:</p>
-        {listaSquadre.flatMap((squadra) =>
-          (squadra.operai || []).map((nomeOp: string, idx: number) => {
-            const chiaveUnica = `${squadra.id}-${nomeOp}-${idx}`;
-            const isSelezionato = operaiSelezionatiPerNuovaSquadra.includes(nomeOp);
-            return (
-              <label key={chiaveUnica} className="flex items-center gap-2 text-sm cursor-pointer hover:bg-gray-50 p-1 rounded">
-                <input
-                  type="checkbox"
-                  checked={isSelezionato}
-                  onChange={(e) => {
-                    if (e.target.checked) {
-                      setoperaiSelezionatiPerNuovaSquadra([...operaiSelezionatiPerNuovaSquadra, nomeOp]);
-                    } else {
-                      setoperaiSelezionatiPerNuovaSquadra(operaiSelezionatiPerNuovaSquadra.filter(n => n !== nomeOp));
-                    }
-                  }}
-                />
-                <span className="font-medium">{nomeOp}</span>
-                <span className="text-gray-500 text-xs">({squadra.distretto} - SQ {squadra.numeroSquadra})</span>
-              </label>
-            );
-          })
+   {modoCreazione === "preleva" && (
+      <div className="bg-white p-3 border rounded space-y-2">
+        <input
+          type="text"
+          value={cercaNomeOperaio}
+          onChange={(e) => setCercaNomeOperaio(e.target.value)}
+          placeholder="Cerca nome operaio..."
+          className="border rounded p-2 w-full"
+        />
+
+        {cercaNomeOperaio.trim() !== "" && (
+          <div className="max-h-60 overflow-y-auto space-y-1 pt-2">
+            {listaSquadre.flatMap((squadra) =>
+              (squadra.operai || [])
+                .filter((nomeOp: string) =>
+                  nomeOp.toLowerCase().includes(cercaNomeOperaio.trim().toLowerCase())
+                )
+                .map((nomeOp: string, idx: number) => {
+                  const isSelezionato = operaiSelezionatiPerNuovaSquadra.includes(nomeOp);
+                  return (
+                    <label
+                      key={`${squadra.id}-${nomeOp}-${idx}`}
+                      className="flex items-center gap-2 text-sm cursor-pointer hover:bg-gray-50 p-1 rounded"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isSelezionato}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setoperaiSelezionatiPerNuovaSquadra([
+                              ...operaiSelezionatiPerNuovaSquadra,
+                              nomeOp,
+                            ]);
+                          } else {
+                            setoperaiSelezionatiPerNuovaSquadra(
+                              operaiSelezionatiPerNuovaSquadra.filter((n) => n !== nomeOp)
+                            );
+                          }
+                        }}
+                      />
+                      <span className="font-medium">{nomeOp}</span>
+                      <span className="text-gray-500 text-xs">
+                        ({squadra.distretto} - SQ {squadra.numeroSquadra})
+                      </span>
+                    </label>
+                  );
+                })
+            )}
+          </div>
+        )}
+
+        {operaiSelezionatiPerNuovaSquadra.length > 0 && (
+          <p className="text-xs font-bold text-green-700 pt-2">
+            Selezionati: {operaiSelezionatiPerNuovaSquadra.join(", ")}
+          </p>
         )}
       </div>
     )}

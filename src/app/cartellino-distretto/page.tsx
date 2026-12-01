@@ -3243,27 +3243,119 @@ const orarioToMinuti = (orarioStr?: string): number | null => {
   return ore * 60 + min;
 };
 
-const calcolaOreConTolleranzaIngresso = (dati: Presenza): number => {
-  const oreSalvata = Number(dati.oreLavorate || 0);
+const estraiMinutiPermesso = (dati: Presenza): number | null => {
+  const raw = dati as Presenza & Record<string, unknown>;
+  const candidati = [
+    raw.oraPermesso,
+    raw.inizioPermesso,
+    raw.orarioPermesso,
+    dati.oraRientro,
+    dati.oraUscita,
+    dati.oraFirma,
+  ];
+  for (const c of candidati) {
+    if (typeof c === "string" && c.trim() !== "") {
+      const m = c.match(/(\d{1,2}[:.]\d{2})/);
+      if (m) {
+        const min = orarioToMinuti(m[1]);
+        if (min !== null) return min;
+      }
+    }
+  }
+  return null;
+};
+const calcolaOreLavorateConContestoGiorno = (
+  dati: Presenza,
+  ultimoIngressoGiornoMin: number | null,
+  oreGiaConteggiateGiorno = 0
+): number => {
   const statoNorm = normalizzaTesto(dati.stato);
-  const minIngresso = orarioToMinuti(dati.oraFirma);
+  const permessoNorm = normalizzaTesto(dati.tipoPermesso);
+  const causale = `${statoNorm} ${permessoNorm}`;
+
+  const minFirma = orarioToMinuti(dati.oraFirma);
+  const minRientro = orarioToMinuti(dati.oraRientro);
   const minUscita = orarioToMinuti(dati.oraUscita);
-  const INIZIO_TOLLERANZA = 7 * 60;       // 07:00 -> 420 min
-  const FINE_TOLLERANZA = 7 * 60 + 30;    // 07:30 -> 450 min
-  const USCITA_MINIMA_8H = 15 * 60 + 30;  // 15:30 -> 930 min
-  if (
-    statoNorm === "PRESENZA" &&
-    minIngresso !== null &&
+
+  const oreSalvataNum = Number(dati.oreLavorate ?? 0);
+  const oreSalvataValida =
+    Number.isFinite(oreSalvataNum) && oreSalvataNum > 0 && oreSalvataNum <= 12
+      ? oreSalvataNum
+      : 0;
+
+  const INIZIO_TOLLERANZA = 7 * 60;      // 07:00
+  const FINE_TOLLERANZA = 7 * 60 + 30;   // 07:30
+  const USCITA_MINIMA_8H = 15 * 60 + 30; // 15:30
+
+  const haTolleranza8h =
+    minFirma !== null &&
     minUscita !== null &&
-    minIngresso >= INIZIO_TOLLERANZA &&
-    minIngresso <= FINE_TOLLERANZA &&
-    minUscita >= USCITA_MINIMA_8H
+    minFirma >= INIZIO_TOLLERANZA &&
+    minFirma <= FINE_TOLLERANZA &&
+    minUscita >= USCITA_MINIMA_8H;
+
+  // 1. Aspettativa e Riposo Vedette -> 0 ore
+  if (
+    causale.includes("ASPETTATIVA") ||
+    causale.includes("RIPOSO VEDETTE") ||
+    causale.includes("VEDETTE")
   ) {
+    return 0;
+  }
+
+  // 2. Permesso Servizio Aziendale -> 8 ore
+  if (causale.includes("SERVIZIO")) {
     return 8;
   }
-  return oreSalvata;
-};
 
+  // 3. Permesso Lutto -> 0 ore di norma; (oraPermesso - ingresso) solo se era al lavoro
+  if (causale.includes("LUTTO")) {
+    const ingressoRif = minFirma ?? ultimoIngressoGiornoMin;
+    const oraPerm = minRientro ?? minUscita ?? estraiMinutiPermesso(dati);
+    if (ingressoRif !== null && oraPerm !== null && oraPerm > ingressoRif) {
+      const diffOre = (oraPerm - ingressoRif) / 60;
+      return diffOre <= 8 ? Number(diffOre.toFixed(4)) : 0;
+    }
+    return 0;
+  }
+
+  // 4. Causa Pioggia -> (oraPermesso - ingresso) senza sommare due volte le ore della presenza del giorno
+  if (causale.includes("PIOGGIA")) {
+    const finePioggia = estraiMinutiPermesso(dati);
+    const usaIngressoGiorno =
+      ultimoIngressoGiornoMin !== null &&
+      finePioggia !== null &&
+      ultimoIngressoGiornoMin < finePioggia;
+
+    const ingressoRif = usaIngressoGiorno ? ultimoIngressoGiornoMin : minFirma;
+
+    if (ingressoRif !== null && finePioggia !== null && finePioggia > ingressoRif) {
+      const diffOre = (finePioggia - ingressoRif) / 60;
+      if (diffOre > 12) return 0;
+      const netto = usaIngressoGiorno
+        ? Math.max(0, diffOre - oreGiaConteggiateGiorno)
+        : diffOre;
+      return Number(netto.toFixed(4));
+    }
+    return oreSalvataValida;
+  }
+  // 5. Lavori Disagiati -> calcolo lineare uscita - ingresso (con tolleranza 8h)
+  if (causale.includes("DISAGIATI")) {
+    if (haTolleranza8h) return 8;
+    if (minFirma !== null && minUscita !== null && minUscita > minFirma) {
+      const diffOre = (minUscita - minFirma) / 60;
+      return diffOre <= 12 ? Number(diffOre.toFixed(4)) : 0;
+    }
+    return oreSalvataValida;
+  }
+
+  // 6. Presenza ordinaria con tolleranza ingresso
+  if (statoNorm === "PRESENZA" && haTolleranza8h) {
+    return 8;
+  }
+
+  return oreSalvataValida;
+};
 // ============================================================
 // TIPI
 // ============================================================
@@ -3714,8 +3806,51 @@ function aggiungiPresenza(
   }
 
   // ORE LAVORATE TOTALI (invariato)
-  riga.totaleOre += calcolaOreConTolleranzaIngresso(dati);
+ // ORE LAVORATE TOTALI (con contesto ingresso/permesso del giorno)
+  const statoNormOre = normalizzaTesto(dati.stato);
+  const minFirmaOre = orarioToMinuti(dati.oraFirma);
+  const giornoOre = Number(dati.giorno || 0);
 
+  const rigaConIngressi = riga as RigaCartellino & {
+    __ingressiGiorno?: Record<number, number>;
+    __oreGiorno?: Record<number, number>;
+  };
+  const mappaIngressi = rigaConIngressi.__ingressiGiorno ?? {};
+  if (!rigaConIngressi.__ingressiGiorno) {
+    rigaConIngressi.__ingressiGiorno = mappaIngressi;
+  }
+  const mappaOreGiorno = rigaConIngressi.__oreGiorno ?? {};
+  if (!rigaConIngressi.__oreGiorno) {
+    rigaConIngressi.__oreGiorno = mappaOreGiorno;
+  }
+
+  const ingressoPrecedente =
+    giornoOre >= 1 && giornoOre <= 31 && mappaIngressi[giornoOre] !== undefined
+      ? mappaIngressi[giornoOre]
+      : null;
+
+  const oreGiaGiorno =
+    giornoOre >= 1 && giornoOre <= 31 ? (mappaOreGiorno[giornoOre] ?? 0) : 0;
+
+  const oreCalcolate = calcolaOreLavorateConContestoGiorno(
+    dati,
+    ingressoPrecedente,
+    oreGiaGiorno
+  );
+
+  riga.totaleOre += oreCalcolate;
+  if (giornoOre >= 1 && giornoOre <= 31) {
+    mappaOreGiorno[giornoOre] = oreGiaGiorno + oreCalcolate;
+  }
+
+  if (
+    giornoOre >= 1 &&
+    giornoOre <= 31 &&
+    statoNormOre === "PRESENZA" &&
+    minFirmaOre !== null
+  ) {
+    mappaIngressi[giornoOre] = minFirmaOre;
+  }
   // FERIE (invariato)
   if (statoNorm === "FERIE") {
     riga.ferie++;
@@ -4299,7 +4434,16 @@ export default function CartellinoDistretto() {
         const listaPresenzeSquadra = presenzePerSquadra[sq] || [];
         const operaiMap: Record<string, RigaCartellino> = {};
 
-        listaPresenzeSquadra.forEach((p) => {
+        const presenzeOrdinate = [...listaPresenzeSquadra].sort((a, b) => {
+          const ga = Number(a.giorno || 0);
+          const gb = Number(b.giorno || 0);
+          if (ga !== gb) return ga - gb;
+          const ma = orarioToMinuti(a.oraFirma) ?? 9999;
+          const mb = orarioToMinuti(b.oraFirma) ?? 9999;
+          return ma - mb;
+        });
+
+        presenzeOrdinate.forEach((p) => {
           const nomeNorm = normalizzaTesto(p.nome);
           const matRaw = normalizzaMatricola(p.matricolaSquadra);
           const ruoloNorm = normalizzaTesto(p.ruolo);
