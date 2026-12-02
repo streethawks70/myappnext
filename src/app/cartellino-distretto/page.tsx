@@ -3339,6 +3339,7 @@ const calcolaOreLavorateConContestoGiorno = (
     }
     return oreSalvataValida;
   }
+
   // 5. Lavori Disagiati -> calcolo lineare uscita - ingresso (con tolleranza 8h)
   if (causale.includes("DISAGIATI")) {
     if (haTolleranza8h) return 8;
@@ -3352,6 +3353,32 @@ const calcolaOreLavorateConContestoGiorno = (
   // 6. Presenza ordinaria con tolleranza ingresso
   if (statoNorm === "PRESENZA" && haTolleranza8h) {
     return 8;
+  }
+
+  // 7. Permesso senza rientro dopo ingresso del giorno (es. P 07.03 + PR 12.32)
+  const senzaRientro =
+    !String(dati.oraRientro || "").trim() &&
+    normalizzaTesto((dati as Presenza & { rientro?: string }).rientro) !== "SI";
+
+  const isPermesso =
+    statoNorm.includes("PERMESS") ||
+    permessoNorm.includes("PERMESS") ||
+    permessoNorm.includes("ART") ||
+    permessoNorm.includes("104") ||
+    permessoNorm.includes("VISITA") ||
+    permessoNorm.includes("CONGEDO") ||
+    permessoNorm.includes("SINDACAL") ||
+    permessoNorm.includes("ELETTORAL");
+
+  if (isPermesso && senzaRientro && ultimoIngressoGiornoMin !== null) {
+    const minPermesso = estraiMinutiPermesso(dati);
+    if (minPermesso !== null && minPermesso > ultimoIngressoGiornoMin) {
+      const diffOre = (minPermesso - ultimoIngressoGiornoMin) / 60;
+      if (diffOre <= 12) {
+        const netto = Math.max(0, diffOre - oreGiaConteggiateGiorno);
+        return Number(netto.toFixed(4));
+      }
+    }
   }
 
   return oreSalvataValida;
