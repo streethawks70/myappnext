@@ -1436,75 +1436,96 @@ const controlloMaturazioneFerieMensile = async () => {
 
 };
 
+const getDataLocaleISO = (d = new Date()) => {
+  const anno = d.getFullYear();
+  const mese = String(d.getMonth() + 1).padStart(2, "0");
+  const giorno = String(d.getDate()).padStart(2, "0");
+  return `${anno}-${mese}-${giorno}`;
+};
+
 const verificaDuplicatiGiornata = async (): Promise<string | null> => {
-    const tipoNorm = String(tipoPresenza || "").trim().toUpperCase();
-    const isPresenza = tipoNorm === "PRESENZA";
-    const isPermesso = tipoNorm === "PERMESSI VARI";
+  const tipoNorm = String(tipoPresenza || "").trim().toUpperCase();
+  const isPresenza = tipoNorm === "PRESENZA";
+  const isPermesso = tipoNorm === "PERMESSI VARI";
+  if (!isPresenza && !isPermesso) {
+    return null;
+  }
 
-    if (!isPresenza && !isPermesso) {
-      return null;
-    }
+  const nomePulito = String(selectedName || "").trim().replace(/\s+/g, " ");
+  const nomeNorm = nomePulito.toUpperCase();
+  const oggiLocale = getDataLocaleISO();
+  const oggiUTC = new Date().toISOString().split("T")[0];
+  const dateOggi = new Set([oggiLocale, oggiUTC]);
 
-    const nomePulito = String(selectedName || "").trim();
-    const nomeNorm = nomePulito.toUpperCase();
-    const oggi = new Date().toISOString().split("T")[0];
+  // Controllo su eventuale coda offline in attesa di invio (solo per oggi)
+  const giaInOffline = offlineQueue.some((item) => {
+    const getVal = (k: string) => {
+      const found = item.data.find(([key]) => key === k);
+      return found ? found[1] : "";
+    };
+    const nomeItem = String(getVal("nome") || "").trim().replace(/\s+/g, " ").toUpperCase();
+    const statoItem = String(getVal("stato") || "").trim().toUpperCase();
+    const dataItem = String(getVal("dataLavorativa") || "");
 
-    // Controllo su eventuale coda offline in attesa di invio
-    const giaInOffline = offlineQueue.some((item) => {
-      const getVal = (k: string) => {
-        const found = item.data.find(([key]) => key === k);
-        return found ? found[1] : "";
-      };
-      const nomeItem = String(getVal("nome") || "").trim().toUpperCase();
-      const statoItem = String(getVal("stato") || "").trim().toUpperCase();
-      if (nomeItem !== nomeNorm) return false;
-      if (isPresenza && statoItem === "PRESENZA") return true;
-      if (isPermesso && statoItem === "PERMESSI VARI") return true;
-      return false;
-    });
+    if (nomeItem !== nomeNorm) return false;
+    if (dataItem && !dateOggi.has(dataItem)) return false;
 
-    if (giaInOffline) {
-      return isPresenza
-        ? `❌ ${nomePulito} ha già una presenza registrata oggi (in coda offline). Non è possibile firmare due volte.`
-        : `❌ ${nomePulito} ha già un permesso registrato oggi (in coda offline). È ammesso un solo permesso al giorno.`;
-    }
+    if (isPresenza && statoItem === "PRESENZA") return true;
+    if (isPermesso && statoItem === "PERMESSI VARI") return true;
+    return false;
+  });
 
-    // Controllo su Firestore per la data odierna
-    try {
-      const q = query(
-        collection(db, "presenze"),
-        where("nome", "==", nomePulito),
-        where("dataLavorativa", "==", oggi)
-      );
-      const snapshot = await getDocs(q);
+  if (giaInOffline) {
+    return isPresenza
+      ? `❌ ${nomePulito} ha già una presenza registrata oggi (in coda offline). Non è possibile firmare due volte.`
+      : `❌ ${nomePulito} ha già un permesso registrato oggi (in coda offline). È ammesso un solo permesso al giorno.`;
+  }
 
-      if (!snapshot.empty) {
-        const docsOggi = snapshot.docs.map((d) => d.data());
+  // Controllo su Firestore per la data odierna
+  try {
+    const q = query(
+      collection(db, "presenze"),
+      where("dataLavorativa", "==", oggiLocale)
+    );
+    const snapshot = await getDocs(q);
+
+   if (!snapshot.empty) {
+        const distrettoNorm = String(distretto || "").trim().toUpperCase();
 
         if (isPresenza) {
-          const haGiaPresenza = docsOggi.some(
-            (d) => String(d.stato || "").trim().toUpperCase() === "PRESENZA"
-          );
-          if (haGiaPresenza) {
+          const docDuplicato = snapshot.docs.find((d) => {
+            const data = d.data();
+            const n = String(data.nome || "").trim().replace(/\s+/g, " ").toUpperCase();
+            const s = String(data.stato || "").trim().toUpperCase();
+            const distDoc = String(data.distretto || "").trim().toUpperCase();
+            const stessoDistretto = !distrettoNorm || !distDoc || distDoc === distrettoNorm;
+            return stessoDistretto && n === nomeNorm && s === "PRESENZA";
+          });
+          if (docDuplicato) {
             return `❌ ${nomePulito} ha già firmato la presenza oggi. Non è possibile registrare due presenze nello stesso giorno.`;
           }
         }
 
         if (isPermesso) {
-          const haGiaPermesso = docsOggi.some(
-            (d) => String(d.stato || "").trim().toUpperCase() === "PERMESSI VARI"
-          );
+          const haGiaPermesso = snapshot.docs.some((d) => {
+            const data = d.data();
+            const n = String(data.nome || "").trim().replace(/\s+/g, " ").toUpperCase();
+            const s = String(data.stato || "").trim().toUpperCase();
+            const distDoc = String(data.distretto || "").trim().toUpperCase();
+            const stessoDistretto = !distrettoNorm || !distDoc || distDoc === distrettoNorm;
+            return stessoDistretto && n === nomeNorm && s === "PERMESSI VARI";
+          });
           if (haGiaPermesso) {
             return `❌ ${nomePulito} ha già usufruito di un permesso oggi. È ammesso un solo permesso al giorno.`;
           }
         }
       }
-    } catch (errore) {
-      console.error("❌ Errore verifica duplicati su Firebase:", errore);
-    }
+  } catch (errore) {
+    console.error("❌ Errore verifica duplicati su Firebase:", errore);
+  }
 
-    return null;
-  };
+  return null;
+};
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();

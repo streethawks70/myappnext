@@ -3552,14 +3552,24 @@ async function recuperaSquadreDaDeploy(distrettoSelezionato: string): Promise<{
   matricoleCapi: Set<string>;
   operaiNomi: Set<string>;
   matricolaCapoPerNome: Record<string, string>;
+  squadraPerMatricolaCapo: Record<string, string>;
+  squadraPerNomeCapo: Record<string, string>;
 }> {
   const urlBase = URL_DEPLOY_DISTRETTI[distrettoSelezionato];
   const matricoleCapi = new Set<string>();
   const operaiNomi = new Set<string>();
   const matricolaCapoPerNome: Record<string, string> = {};
+  const squadraPerMatricolaCapo: Record<string, string> = {};
+  const squadraPerNomeCapo: Record<string, string> = {};
 
   if (!urlBase) {
-    return { matricoleCapi, operaiNomi, matricolaCapoPerNome };
+    return {
+      matricoleCapi,
+      operaiNomi,
+      matricolaCapoPerNome,
+      squadraPerMatricolaCapo,
+      squadraPerNomeCapo,
+    };
   }
 
   try {
@@ -3568,21 +3578,37 @@ async function recuperaSquadreDaDeploy(distrettoSelezionato: string): Promise<{
       cache: "no-store",
     });
     if (!res.ok) {
-      return { matricoleCapi, operaiNomi, matricolaCapoPerNome };
+      return {
+        matricoleCapi,
+        operaiNomi,
+        matricolaCapoPerNome,
+        squadraPerMatricolaCapo,
+        squadraPerNomeCapo,
+      };
     }
     const data = await res.json();
     if (!Array.isArray(data)) {
-      return { matricoleCapi, operaiNomi, matricolaCapoPerNome };
+      return {
+        matricoleCapi,
+        operaiNomi,
+        matricolaCapoPerNome,
+        squadraPerMatricolaCapo,
+        squadraPerNomeCapo,
+      };
     }
 
     (data as SquadraDeployItem[]).forEach((item) => {
       const matCapo = normalizzaMatricola(item.matricola);
       const nomeCapo = normalizzaTesto(item.nome);
+      const numSquadra = normalizzaSquadra(item.squadra);
+
       if (matCapo) {
         matricoleCapi.add(matCapo);
+        if (numSquadra) squadraPerMatricolaCapo[matCapo] = numSquadra;
       }
-      if (nomeCapo && matCapo) {
-        matricolaCapoPerNome[nomeCapo] = matCapo;
+      if (nomeCapo) {
+        if (matCapo) matricolaCapoPerNome[nomeCapo] = matCapo;
+        if (numSquadra) squadraPerNomeCapo[nomeCapo] = numSquadra;
       }
       if (Array.isArray(item.operai)) {
         item.operai.forEach((op) => {
@@ -3597,9 +3623,14 @@ async function recuperaSquadreDaDeploy(distrettoSelezionato: string): Promise<{
     console.warn("Impossibile leggere ?action=squadre per", distrettoSelezionato, err);
   }
 
-  return { matricoleCapi, operaiNomi, matricolaCapoPerNome };
+  return {
+    matricoleCapi,
+    operaiNomi,
+    matricolaCapoPerNome,
+    squadraPerMatricolaCapo,
+    squadraPerNomeCapo,
+  };
 }
-
 // ============================================================
 // CREA RIGA VUOTA
 // ============================================================
@@ -4294,9 +4325,13 @@ export default function CartellinoDistretto() {
   const caricaCartellino = async () => {
     setCaricamento(true);
     try {
-      const { matricoleCapi, operaiNomi, matricolaCapoPerNome } =
-        await recuperaSquadreDaDeploy(distretto);
-
+     const {
+        matricoleCapi,
+        operaiNomi,
+        matricolaCapoPerNome,
+        squadraPerMatricolaCapo,
+        squadraPerNomeCapo,
+      } = await recuperaSquadreDaDeploy(distretto);
       const qPresenze = query(
         collection(db, "presenze"),
         where("distretto", "==", distretto),
@@ -4432,9 +4467,15 @@ export default function CartellinoDistretto() {
       const presenzePerSquadra: Record<string, Presenza[]> = {};
       const squadreRilevate = new Set<string>();
 
-      snapshotPresenze.forEach((docSnap) => {
+     snapshotPresenze.forEach((docSnap) => {
         const p = convertiPresenza(docSnap.data());
-        const sq = normalizzaSquadra(p.squadra) || "SENZA SQUADRA";
+        const matCapoDoc = normalizzaMatricola(p.matricolaSquadra);
+        const nomeCapoDoc = normalizzaTesto(p.caposquadra);
+        const sq =
+          normalizzaSquadra(p.squadra) ||
+          (matCapoDoc && squadraPerMatricolaCapo[matCapoDoc]) ||
+          (nomeCapoDoc && squadraPerNomeCapo[nomeCapoDoc]) ||
+          "SENZA SQUADRA";
         squadreRilevate.add(sq);
         if (!presenzePerSquadra[sq]) {
           presenzePerSquadra[sq] = [];
@@ -4475,16 +4516,23 @@ export default function CartellinoDistretto() {
           const matRaw = normalizzaMatricola(p.matricolaSquadra);
           const ruoloNorm = normalizzaTesto(p.ruolo);
 
-          const isCapo =
-            ruoloNorm.includes("CAPO") ||
-            (matRaw && matricoleCapi.has(matRaw)) ||
-            (!operaiNomi.has(nomeNorm) && Boolean(matricolaCapoPerNome[nomeNorm]));
+          // Considera capo solo se il ruolo lo indica esplicitamente
+          // oppure se il nome corrisponde a un capo e NON è un operaio noto
+          //const isCapo =
+           // ruoloNorm.includes("CAPO") ||
+           // (!operaiNomi.has(nomeNorm) &&
+            //  Boolean(nomeNorm) &&
+             // Boolean(matricolaCapoPerNome[nomeNorm]) &&
+            //  nomeNorm === normalizzaTesto(p.caposquadra));
 
-          if (isCapo) return;
+         // if (isCapo) return;
 
           const matricolaIndividuale =
-            trovaMatricolaIndividuale(p.nome || "", distretto) || matRaw;
-          const chiaveOperaio = matricolaIndividuale || nomeNorm;
+            trovaMatricolaIndividuale(p.nome || "", distretto);
+          const chiaveOperaio = matricolaIndividuale
+            ? `${matricolaIndividuale}__${nomeNorm}`
+            : nomeNorm || matRaw;
+
           if (!chiaveOperaio) return;
 
           if (!operaiMap[chiaveOperaio]) {
@@ -4494,7 +4542,7 @@ export default function CartellinoDistretto() {
             const rigaOp = creaRigaVuota(sq, false);
             rigaOp.cognome = cognome;
             rigaOp.nome = nome;
-            rigaOp.matricolaSquadra = matricolaIndividuale;
+            rigaOp.matricolaSquadra = matricolaIndividuale || matRaw;
             operaiMap[chiaveOperaio] = rigaOp;
           }
 
