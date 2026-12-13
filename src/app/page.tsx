@@ -7,6 +7,7 @@ import SquadraSelector from '../components/SquadraSelector';
 import MenuPresenza from '../components/MenuPresenza';
 import { Edit } from "lucide-react";
 import { db } from "@/firebase/config";
+import { calcolaGiornata } from "./calcoloGiornata";
 
 import {
   collection,
@@ -228,19 +229,19 @@ const [giorniMalattia66, setGiorniMalattia66] = useState(0);//aggiunta
   };
 
   const sheetUrls: Record<string, string> = {
-    'Distretto 1': 'https://script.google.com/macros/s/AKfycbzoo4KOu87dM1H9ypocWoQ_XXXfmTh2EyEYngVvQSn3_pfoABYMur9GgckYWxQMaCzdXA/exec',
-    'Distretto 2': 'https://script.google.com/macros/s/AKfycbwaHGuyOfRaZf_abehUx6okPb13ggU6pFczjTRQd1ly__nBR-thvymo8koqo53jiLkbwQ/exec',
-    'Distretto 3': 'https://script.google.com/macros/s/AKfycbwc9u023tapZDi9iL48E0CtyPug4fvu6Uzh-j2Axx0ojMhpYZN0MEpXakC1UUN4GkP0/exec',
-    'Distretto 4': 'https://script.google.com/macros/s/AKfycbyNXqkirtmIuWqgx8tZ-1obs8qBjMtakMI6WXVsmCzmv6GbvbcLku4NxwwgEeerGN37/exec',
-    'Distretto 5': 'https://script.google.com/macros/s/AKfycbw9g2sDYdM68pvdoqjwLpkCTkG8p_PO-_78vO6oA9pSmrWpHUVnQNunORHUNv5fE-a6/exec',
-    'Distretto 6': 'https://script.google.com/macros/s/AKfycbx_m3A3g-MRS_gRFGUh9vsoNJYkGF4t0_JVYM48a5P8NSn5Xowew6Ufd1Vr2FfvDj08/exec',
-    'Distretto 7': 'https://script.google.com/macros/s/AKfycbxGJQDSNBRBsu5hstld5WG4E_6PbbsfG_aNLR-AmVN9DUEBCXy0Id6gNzGrH-mXXXLfAg/exec',
-    'Distretto 8': 'https://script.google.com/macros/s/AKfycbytyAxqwb_2o6P7PvOEd2SAVn3uL-9okST64sIThkvi4GNAEX1eWRFq0h5FOejay7jIFw/exec',
-    'Distretto 9': 'https://script.google.com/macros/s/AKfycbzMBEu8UUmZi62OVuSEEllB0MVpD4kztvcdUW_ffAC1rQo_0nrPZgQ-__RaaWQXAXE5bA/exec',
-    'Distretto 10': 'https://script.google.com/macros/s/AKfycbyynHMT0M8ux8KV5JQM0sLCU4TfvCLaIWbsSfNy9JFR-j8CjGhm0rN8hYhQUK-p8w09/exec',
-    'Distretto 11': 'https://script.google.com/macros/s/AKfycbzwKjcR8gn4GFe22UmOjhA1luSZAgS7IEPUOBTogapPIHZM9Tjrd4oyVDfmNH8sEhNs/exec',
+    'Distretto 1': 'https://script.google.com/macros/s/AKfycbxUIiKFNW_imIAticvdXrB1wcOqoO4QzAgdARHvKyj43L_U7Srj8UDaOb-s5tDubQCVMA/exec',
+    'Distretto 2': 'https://script.google.com/macros/s/AKfycbwi6G3BkZZD_zaxaaRXuHHOMde3K3ys2aIEzj1EkmAmheFRCvFtu44NHt1zDIJedW9nhQ/exec',
+    'Distretto 3': 'https://script.google.com/macros/s/AKfycbyPwG7dB_pEeXUSp4SGsv4UWeS2tJomxtK_UAxZr6NCgPdruIOWdpIRkKknHuVYpDox/exec',
+    'Distretto 4': 'https://script.google.com/macros/s/AKfycbyWoS1o34g4gIKZYx8u8fqtbvvpMsle202RtAJGPxERju63idDSb8Vuq_Mif-YKSrH5SA/exec',
+    'Distretto 5': 'https://script.google.com/macros/s/AKfycbzG1uPrEDXr4JFWVcxE0DgyRIb88six1qzc1ys84n8kmytUlckO6Oe0c6mtm86gebgh/exec',
+    'Distretto 6': 'https://script.google.com/macros/s/AKfycbwdK2TSCq_uJ_v6Sp49VEpMhIyI4N7lEC6fWzia-JZE1xyLOkFbKAsM4bkS9imn83Mp/exec',
+    'Distretto 7': 'https://script.google.com/macros/s/AKfycbxR3n-kzs9eDInVSwOmvrVcNsx4vvxB7S02YVqrOAHSoPky7dMQ8klSje-YPwFj5vFm/exec',
+    'Distretto 8': 'https://script.google.com/macros/s/AKfycbyIxUZYuRLjSxAL3ZpyPf86wZUSY3uEqDQSaEVcyPoOE-7H1mGeHb43S2sU4BFB57czTQ/exec',
+    'Distretto 9': 'https://script.google.com/macros/s/AKfycbz_gJIJ5udpfpR_-FIUsN3MGaKCa1k6yiA0gDtm6QGkMHcM4zLquZJBB_os1U_MqYYmnA/exec',
+    'Distretto 10': 'https://script.google.com/macros/s/AKfycbw7H8DGEmzbSyq8q4dc9-JJtMOmFDR56OrBL4FWyZ2fdP92i8WYkllJQfuc7xI8hfWX/exec',
+    'Distretto 11': 'https://script.google.com/macros/s/AKfycbzESXvE35waYKVnaKy_0U2u7lCjIslB7C3RHXuN1X8dxHGJLnTXiGhnmisF66JN97vx/exec',
     'Distretto 12': 'https://script.google.com/macros/s/AKfycby3fuDsAYPQI5ulosjgDF2v360_FxGeKqzEkax8Yp-MwCrLoZ2qKTzdcaekE4Kb3hO0/exec',
-    'Distretto 13': 'https://script.google.com/macros/s/AKfycbyAyZ8uzQK2Ii7ZHOrZ3QeHzfDlSclI9R2hr2FM5S9OvGd2qK4jhhlPcW-_cmGoLsRmuw/exec',
+    'Distretto 13': 'https://script.google.com/macros/s/AKfycbx5vSCHXXf2g192YymvEOmCgAuhmaLnZU0TzwrcD7r-PXXTzeAm8PQ0QcsbRAnXw4LS9w/exec',
      'Distretto 14': 'https://script.google.com/macros/s/AKfycbx5DiiPDiwwScGHOEego4Avcd99jHXHfvpl1m0CnaBOVF4PfO0MSAsv6bu7XU1-y9gxSQ/exec',
      'Distretto 15':'https://script.google.com/macros/s/AKfycbzkR8Go1lx2wkCyITVLNODmU78HMudrxG0hfJSzh2aGDsvcRB3afl926EZvOgHA-hig8w/exec',
       
@@ -617,6 +618,21 @@ const salvaUscitaFirebase = async () => {
     const docTarget =
       docPermessoTarget || docPresenzaTarget || docsOrdinati[docsOrdinati.length - 1];
     const documentoId = docTarget.id;
+    const esito = calcolaGiornata(
+  snapshot.docs.map((s) => ({ ...s.data(), id: s.id })),
+  getOraFormattata()
+);
+if (esito) {
+  await updateDoc(doc(db, "presenze", documentoId), {
+    oraUscita: getOraFormattata(),
+    oreLavorate: esito.oreLavorate,
+    dataChiusura: serverTimestamp(),
+  });
+  for (const p of esito.permessi) {
+    await updateDoc(doc(db, "presenze", p.record.id), { orePermesso: p.orePermesso });
+  }
+  return;
+}
     const datiDoc = docTarget.data();
 
     if (!ingressoMattina && datiDoc.oraIngressoMattina) {
@@ -1444,6 +1460,7 @@ const getDataLocaleISO = (d = new Date()) => {
 };
 
 const verificaDuplicatiGiornata = async (): Promise<string | null> => {
+  const MAX_PERMESSI_GIORNO = 2;
   const tipoNorm = String(tipoPresenza || "").trim().toUpperCase();
   const isPresenza = tipoNorm === "PRESENZA";
   const isPermesso = tipoNorm === "PERMESSI VARI";
@@ -1457,8 +1474,11 @@ const verificaDuplicatiGiornata = async (): Promise<string | null> => {
   const oggiUTC = new Date().toISOString().split("T")[0];
   const dateOggi = new Set([oggiLocale, oggiUTC]);
 
-  // Controllo su eventuale coda offline in attesa di invio (solo per oggi)
-  const giaInOffline = offlineQueue.some((item) => {
+  // 1. Conteggio in coda offline per oggi
+  let permessiOfflineOggi = 0;
+  let presenzaOfflineOggi = false;
+
+  offlineQueue.forEach((item) => {
     const getVal = (k: string) => {
       const found = item.data.find(([key]) => key === k);
       return found ? found[1] : "";
@@ -1467,21 +1487,22 @@ const verificaDuplicatiGiornata = async (): Promise<string | null> => {
     const statoItem = String(getVal("stato") || "").trim().toUpperCase();
     const dataItem = String(getVal("dataLavorativa") || "");
 
-    if (nomeItem !== nomeNorm) return false;
-    if (dataItem && !dateOggi.has(dataItem)) return false;
+    if (nomeItem !== nomeNorm) return;
+    if (dataItem && !dateOggi.has(dataItem)) return;
 
-    if (isPresenza && statoItem === "PRESENZA") return true;
-    if (isPermesso && statoItem === "PERMESSI VARI") return true;
-    return false;
+    if (statoItem === "PRESENZA") presenzaOfflineOggi = true;
+    if (statoItem === "PERMESSI VARI") permessiOfflineOggi += 1;
   });
 
-  if (giaInOffline) {
-    return isPresenza
-      ? `❌ ${nomePulito} ha già una presenza registrata oggi (in coda offline). Non è possibile firmare due volte.`
-      : `❌ ${nomePulito} ha già un permesso registrato oggi (in coda offline). È ammesso un solo permesso al giorno.`;
+  if (isPresenza && presenzaOfflineOggi) {
+    return `❌ ${nomePulito} ha già una presenza registrata oggi (in coda offline). Non è possibile firmare due volte.`;
   }
 
-  // Controllo su Firestore per la data odierna
+  if (isPermesso && permessiOfflineOggi >= MAX_PERMESSI_GIORNO) {
+    return `❌ ${nomePulito} ha già ${MAX_PERMESSI_GIORNO} permessi in coda offline per oggi.`;
+  }
+
+  // 2. Conteggio su Firestore per la data odierna
   try {
     const q = query(
       collection(db, "presenze"),
@@ -1489,44 +1510,48 @@ const verificaDuplicatiGiornata = async (): Promise<string | null> => {
     );
     const snapshot = await getDocs(q);
 
-   if (!snapshot.empty) {
-        const distrettoNorm = String(distretto || "").trim().toUpperCase();
+    if (!snapshot.empty) {
+      const distrettoNorm = String(distretto || "").trim().toUpperCase();
 
-        if (isPresenza) {
-          const docDuplicato = snapshot.docs.find((d) => {
-            const data = d.data();
-            const n = String(data.nome || "").trim().replace(/\s+/g, " ").toUpperCase();
-            const s = String(data.stato || "").trim().toUpperCase();
-            const distDoc = String(data.distretto || "").trim().toUpperCase();
-            const stessoDistretto = !distrettoNorm || !distDoc || distDoc === distrettoNorm;
-            return stessoDistretto && n === nomeNorm && s === "PRESENZA";
-          });
-          if (docDuplicato) {
-            return `❌ ${nomePulito} ha già firmato la presenza oggi. Non è possibile registrare due presenze nello stesso giorno.`;
-          }
-        }
-
-        if (isPermesso) {
-          const haGiaPermesso = snapshot.docs.some((d) => {
-            const data = d.data();
-            const n = String(data.nome || "").trim().replace(/\s+/g, " ").toUpperCase();
-            const s = String(data.stato || "").trim().toUpperCase();
-            const distDoc = String(data.distretto || "").trim().toUpperCase();
-            const stessoDistretto = !distrettoNorm || !distDoc || distDoc === distrettoNorm;
-            return stessoDistretto && n === nomeNorm && s === "PERMESSI VARI";
-          });
-          if (haGiaPermesso) {
-            return `❌ ${nomePulito} ha già usufruito di un permesso oggi. È ammesso un solo permesso al giorno.`;
-          }
+      if (isPresenza) {
+        const docDuplicato = snapshot.docs.find((d) => {
+          const data = d.data();
+          const n = String(data.nome || "").trim().replace(/\s+/g, " ").toUpperCase();
+          const s = String(data.stato || "").trim().toUpperCase();
+          const distDoc = String(data.distretto || "").trim().toUpperCase();
+          const stessoDistretto = !distrettoNorm || !distDoc || distDoc === distrettoNorm;
+          return stessoDistretto && n === nomeNorm && s === "PRESENZA";
+        });
+        if (docDuplicato) {
+          return `❌ ${nomePulito} ha già firmato la presenza oggi. Non è possibile registrare due presenze nello stesso giorno.`;
         }
       }
+
+      if (isPermesso) {
+        let permessiFirebaseOggi = 0;
+        snapshot.docs.forEach((d) => {
+          const data = d.data();
+          const n = String(data.nome || "").trim().replace(/\s+/g, " ").toUpperCase();
+          const s = String(data.stato || "").trim().toUpperCase();
+          const distDoc = String(data.distretto || "").trim().toUpperCase();
+          const stessoDistretto = !distrettoNorm || !distDoc || distDoc === distrettoNorm;
+
+          if (stessoDistretto && n === nomeNorm && s === "PERMESSI VARI") {
+            permessiFirebaseOggi += 1;
+          }
+        });
+
+        if (permessiOfflineOggi + permessiFirebaseOggi >= MAX_PERMESSI_GIORNO) {
+          return `❌ ${nomePulito} ha già usufruito del massimo di ${MAX_PERMESSI_GIORNO} permessi oggi.`;
+        }
+      }
+    }
   } catch (errore) {
     console.error("❌ Errore verifica duplicati su Firebase:", errore);
   }
 
   return null;
 };
-
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     // 🛑 AGGIUNGI QUESTO: Blocca i doppi invii se sta già elaborando
@@ -1551,7 +1576,12 @@ const verificaDuplicatiGiornata = async (): Promise<string | null> => {
         const snapshot = await getDocs(q);
 
         if (!snapshot.empty) {
-          const docTarget = snapshot.docs[0];
+         // prende l'ultimo permesso inserito oggi
+const docTarget = [...snapshot.docs].sort(
+  (a, b) =>
+    (b.data().dataCreazione?.toMillis?.() ?? 0) -
+    (a.data().dataCreazione?.toMillis?.() ?? 0)
+)[0];
           const datiDoc = docTarget.data();
           const inizioPermesso = datiDoc.oraFirma;
 
@@ -1625,14 +1655,20 @@ const verificaDuplicatiGiornata = async (): Promise<string | null> => {
     formData.append('Codice_Progetto',Codice_Progetto);
 
     // AGGIUNGI QUESTE RIGHE PER SALVARE CORRETTAMENTE I DATI DEL PERMESSO E DEL RIENTRO
-  if (tipoPresenza === 'Permessi Vari') {
+ if (tipoPresenza === 'Permessi Vari') {
   const permessoPulito = permesso.trim();
-  if (
+  if (permessoPulito === "FESTIVITA SOPPRESSE") {
+    // solo ore digitate, nessun rientro
+    formData.append('orePermesso', String(orePermesso));
+    formData.append('rientro', 'NO');
+    formData.append('oraRientro', '');
+  } else if (
     permessoPulito === "LAVORI DISAGIATI" ||
     permessoPulito === "PERMESSO DI SERVIZIO AZIENDALE" ||
     permessoPulito === "PERMESSO CAUSA PIOGGIA" ||
     permessoPulito === "PERMESSO LUTTO" ||
-    permessoPulito === "ASPETTATIVA"
+    permessoPulito === "ASPETTATIVA" ||
+    permessoPulito === "RIPOSO VEDETTE"
   ) {
     formData.append('orePermesso', '0');
     formData.append('rientro', 'NO');
@@ -1711,7 +1747,7 @@ if (risultato === true) {
   } 
   else if (tipoPresenza === "Ferie") {
     await salvaSuFirebase();
-    await scalaFerieFirebase();
+   // await scalaFerieFirebase();
   } 
   else if (tipoPresenza === "Malattia") {
     await salvaSuFirebase();
@@ -2089,7 +2125,7 @@ if (risultato === false) {
 
     {/* SE NON SONO UNA DELLE 5 CAUSALI SPECIALI -> Mostra opzioni rientro */}
     {permesso && 
-     !["LAVORI DISAGIATI", "PERMESSO DI SERVIZIO AZIENDALE", "PERMESSO CAUSA PIOGGIA", "PERMESSO LUTTO", "ASPETTATIVA","RIPOSO VEDETTE"].includes(permesso.trim()) && (
+     !["LAVORI DISAGIATI", "PERMESSO DI SERVIZIO AZIENDALE", "PERMESSO CAUSA PIOGGIA", "PERMESSO LUTTO", "ASPETTATIVA","RIPOSO VEDETTE","FESTIVITA SOPPRESSE"].includes(permesso.trim()) && (
       <div className="mt-3">
         <label className="block text-sm font-medium mb-1">Rientro in servizio?</label>
         <select
@@ -2105,7 +2141,7 @@ if (risultato === false) {
     )}
 
     {rientro === "SI" && 
-     !["LAVORI DISAGIATI", "PERMESSO DI SERVIZIO AZIENDALE", "PERMESSO CAUSA PIOGGIA", "PERMESSO LUTTO", "ASPETTATIVA","RIPOSO VEDETTE"].includes(permesso.trim()) && (
+     !["LAVORI DISAGIATI", "PERMESSO DI SERVIZIO AZIENDALE", "PERMESSO CAUSA PIOGGIA", "PERMESSO LUTTO", "ASPETTATIVA","RIPOSO VEDETTE","FESTIVITA SOPPRESSE"].includes(permesso.trim()) && (
       <div className="mt-3">
         <label className="block text-sm font-medium mb-1">Ora rientro</label>
         <input

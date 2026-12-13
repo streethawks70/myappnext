@@ -11,22 +11,24 @@ import {
   setDoc,
 } from "firebase/firestore";
 import * as XLSX from "xlsx";
+import { calcolaGiornata } from "../calcoloGiornata";
 
 // ============================================================
 // URL DI DEPLOY APPS SCRIPT PER DISTRETTO (1 -> 11)
 // ============================================================
 const URL_DEPLOY_DISTRETTI: Record<string, string> = {
-  "Distretto 1": "https://script.google.com/macros/s/AKfycbzoo4KOu87dM1H9ypocWoQ_XXXfmTh2EyEYngVvQSn3_pfoABYMur9GgckYWxQMaCzdXA/exec",
-  "Distretto 2": "https://script.google.com/macros/s/AKfycbwaHGuyOfRaZf_abehUx6okPb13ggU6pFczjTRQd1ly__nBR-thvymo8koqo53jiLkbwQ/exec",
-  "Distretto 3": "https://script.google.com/macros/s/AKfycbwc9u023tapZDi9iL48E0CtyPug4fvu6Uzh-j2Axx0ojMhpYZN0MEpXakC1UUN4GkP0/exec",
-  "Distretto 4": "https://script.google.com/macros/s/AKfycbyNXqkirtmIuWqgx8tZ-1obs8qBjMtakMI6WXVsmCzmv6GbvbcLku4NxwwgEeerGN37/exec",
-  "Distretto 5": "https://script.google.com/macros/s/AKfycbw9g2sDYdM68pvdoqjwLpkCTkG8p_PO-_78vO6oA9pSmrWpHUVnQNunORHUNv5fE-a6/exec",
-  "Distretto 6": "https://script.google.com/macros/s/AKfycbx_m3A3g-MRS_gRFGUh9vsoNJYkGF4t0_JVYM48a5P8NSn5Xowew6Ufd1Vr2FfvDj08/exec",
-  "Distretto 7": "https://script.google.com/macros/s/AKfycbxGJQDSNBRBsu5hstld5WG4E_6PbbsfG_aNLR-AmVN9DUEBCXy0Id6gNzGrH-mXXXLfAg/exec",
-  "Distretto 8": "https://script.google.com/macros/s/AKfycbytyAxqwb_2o6P7PvOEd2SAVn3uL-9okST64sIThkvi4GNAEX1eWRFq0h5FOejay7jIFw/exec",
-  "Distretto 9": "https://script.google.com/macros/s/AKfycbzMBEu8UUmZi62OVuSEEllB0MVpD4kztvcdUW_ffAC1rQo_0nrPZgQ-__RaaWQXAXE5bA/exec",
-  "Distretto 10": "https://script.google.com/macros/s/AKfycbyynHMT0M8ux8KV5JQM0sLCU4TfvCLaIWbsSfNy9JFR-j8CjGhm0rN8hYhQUK-p8w09/exec",
-  "Distretto 11": "https://script.google.com/macros/s/AKfycbzwKjcR8gn4GFe22UmOjhA1luSZAgS7IEPUOBTogapPIHZM9Tjrd4oyVDfmNH8sEhNs/exec",
+  "Distretto 1": "https://script.google.com/macros/s/AKfycbxUIiKFNW_imIAticvdXrB1wcOqoO4QzAgdARHvKyj43L_U7Srj8UDaOb-s5tDubQCVMA/exec",
+  "Distretto 2": "https://script.google.com/macros/s/AKfycbwi6G3BkZZD_zaxaaRXuHHOMde3K3ys2aIEzj1EkmAmheFRCvFtu44NHt1zDIJedW9nhQ/exec",
+  "Distretto 3": "https://script.google.com/macros/s/AKfycbyPwG7dB_pEeXUSp4SGsv4UWeS2tJomxtK_UAxZr6NCgPdruIOWdpIRkKknHuVYpDox/exec",
+  "Distretto 4": "https://script.google.com/macros/s/AKfycbyWoS1o34g4gIKZYx8u8fqtbvvpMsle202RtAJGPxERju63idDSb8Vuq_Mif-YKSrH5SA/exec",
+  "Distretto 5": "https://script.google.com/macros/s/AKfycbzG1uPrEDXr4JFWVcxE0DgyRIb88six1qzc1ys84n8kmytUlckO6Oe0c6mtm86gebgh/exec",
+  "Distretto 6": "https://script.google.com/macros/s/AKfycbwdK2TSCq_uJ_v6Sp49VEpMhIyI4N7lEC6fWzia-JZE1xyLOkFbKAsM4bkS9imn83Mp/exec",
+  "Distretto 7": "https://script.google.com/macros/s/AKfycbxR3n-kzs9eDInVSwOmvrVcNsx4vvxB7S02YVqrOAHSoPky7dMQ8klSje-YPwFj5vFm/exec",
+  "Distretto 8": "https://script.google.com/macros/s/AKfycbyIxUZYuRLjSxAL3ZpyPf86wZUSY3uEqDQSaEVcyPoOE-7H1mGeHb43S2sU4BFB57czTQ/exec",
+  "Distretto 9": "https://script.google.com/macros/s/AKfycbz_gJIJ5udpfpR_-FIUsN3MGaKCa1k6yiA0gDtm6QGkMHcM4zLquZJBB_os1U_MqYYmnA/exec",
+  "Distretto 10": "https://script.google.com/macros/s/AKfycbw7H8DGEmzbSyq8q4dc9-JJtMOmFDR56OrBL4FWyZ2fdP92i8WYkllJQfuc7xI8hfWX/exec",
+  "Distretto 11": "https://script.google.com/macros/s/AKfycbzESXvE35waYKVnaKy_0U2u7lCjIslB7C3RHXuN1X8dxHGJLnTXiGhnmisF66JN97vx/exec",
+   "Distretto 13": "https://script.google.com/macros/s/AKfycbx5vSCHXXf2g192YymvEOmCgAuhmaLnZU0TzwrcD7r-PXXTzeAm8PQ0QcsbRAnXw4LS9w/exec"
 };
 
 // ============================================================
@@ -2722,6 +2724,10 @@ const MATRICOLE_PER_DISTRETTO_E_NOME: Record<string, Record<string, string>> = {
     "DINERI ANTONINO": "115220",
     "PITASI SALVATORE M.": "109720",
   },
+    "Distretto 13": {
+      "FERRARO ANTONIO": "12345",
+       "ALTOMONTE  GIUSEPPE": "12348",
+    },
 };
 
 const MATRICOLE_GLOBALI_PER_NOME: Record<string, string> = Object.values(
@@ -3264,11 +3270,153 @@ const estraiMinutiPermesso = (dati: Presenza): number | null => {
   }
   return null;
 };
+const FINE_GIORNATA_MIN = 15 * 60 + 30; // 15:30
+
+const haRientroEffettivo = (dati: Presenza): boolean => {
+  const raw = dati as Presenza & Record<string, unknown>;
+  const rientroNorm = normalizzaTesto(raw.rientro);
+  return (
+    rientroNorm === "SI" ||
+    rientroNorm === "SÌ" ||
+    rientroNorm === "TRUE" ||
+    rientroNorm === "1" ||
+    Boolean(String(dati.oraRientro || "").trim())
+  );
+};
+
+// Le 7 regole si applicano SOLO ai permessi che richiedono ORE e RIENTRO (sì/no);
+// tutti gli altri permessi sono considerati diretti.
+const haOreERientroRichiesti = (dati: Presenza): boolean => {
+  const raw = dati as Presenza & Record<string, unknown>;
+  const haCampoOre =
+    raw.orePermesso !== undefined ||
+    raw.oraPermesso !== undefined ||
+    raw.inizioPermesso !== undefined ||
+    raw.orarioPermesso !== undefined;
+  const haCampoRientro =
+    raw.oraRientro !== undefined ||
+    raw.rientro !== undefined;
+  return Boolean(haCampoOre && haCampoRientro);
+};
+
+const calcola7RegolePermesso = (
+  minIngresso: number | null,
+  minPermesso: number | null,
+  haRientro: boolean,
+  minRientro: number | null,
+  minUscita: number | null
+): { oreLavorate: number; orePermesso: number } => {
+  const diffOre = (a: number, b: number) =>
+    a > b && (a - b) / 60 <= 12 ? Number(((a - b) / 60).toFixed(4)) : 0;
+
+  // 1. Presente ingresso + uscita, nessun permesso e nessun rientro
+  if (
+    minIngresso !== null &&
+    minUscita !== null &&
+    minPermesso === null &&
+    !haRientro &&
+    minRientro === null
+  ) {
+    return { oreLavorate: diffOre(minUscita, minIngresso), orePermesso: 0 };
+  }
+
+  // 2. Ingresso + permesso + rientro + uscita
+  if (
+    minIngresso !== null &&
+    minPermesso !== null &&
+    haRientro &&
+    minRientro !== null &&
+    minUscita !== null
+  ) {
+    return {
+      oreLavorate: Number(
+        (diffOre(minPermesso, minIngresso) + diffOre(minUscita, minRientro)).toFixed(4)
+      ),
+      orePermesso: diffOre(minRientro, minPermesso),
+    };
+  }
+
+  // 3. Ingresso + permesso, niente rientro, c'è uscita
+  if (
+    minIngresso !== null &&
+    minPermesso !== null &&
+    !haRientro &&
+    minRientro === null &&
+    minUscita !== null
+  ) {
+    return {
+      oreLavorate: diffOre(minPermesso, minIngresso),
+      orePermesso: diffOre(minUscita, minPermesso),
+    };
+  }
+
+  // 4. Ingresso + permesso, niente rientro e niente uscita -> fine giornata 15:30
+  if (
+    minIngresso !== null &&
+    minPermesso !== null &&
+    !haRientro &&
+    minRientro === null &&
+    minUscita === null
+  ) {
+    return {
+      oreLavorate: diffOre(minPermesso, minIngresso),
+      orePermesso: diffOre(FINE_GIORNATA_MIN, minPermesso),
+    };
+  }
+
+  // 5. Niente ingresso, c'è permesso + rientro + uscita
+  if (
+    minIngresso === null &&
+    minPermesso !== null &&
+    haRientro &&
+    minRientro !== null &&
+    minUscita !== null
+  ) {
+    return {
+      oreLavorate: diffOre(minUscita, minRientro),
+      orePermesso: diffOre(minRientro, minPermesso),
+    };
+  }
+
+  // 6. Niente ingresso, c'è permesso, niente rientro, c'è uscita
+  if (
+    minIngresso === null &&
+    minPermesso !== null &&
+    !haRientro &&
+    minRientro === null &&
+    minUscita !== null
+  ) {
+    return {
+      oreLavorate: 0,
+      orePermesso: diffOre(minUscita, minPermesso),
+    };
+  }
+
+  // 7. Niente ingresso, c'è permesso, niente rientro e niente uscita -> fine giornata 15:30
+  if (
+    minIngresso === null &&
+    minPermesso !== null &&
+    !haRientro &&
+    minRientro === null &&
+    minUscita === null
+  ) {
+    return {
+      oreLavorate: 0,
+      orePermesso: diffOre(FINE_GIORNATA_MIN, minPermesso),
+    };
+  }
+
+  return { oreLavorate: 0, orePermesso: 0 };
+};
+
+
 const calcolaOreLavorateConContestoGiorno = (
+  
   dati: Presenza,
   ultimoIngressoGiornoMin: number | null,
   oreGiaConteggiateGiorno = 0
 ): number => {
+  if ((dati as any).calcolato) return Number(dati.oreLavorate || 0);
   const statoNorm = normalizzaTesto(dati.stato);
   const permessoNorm = normalizzaTesto(dati.tipoPermesso);
   const causale = `${statoNorm} ${permessoNorm}`;
@@ -3355,10 +3503,7 @@ const calcolaOreLavorateConContestoGiorno = (
     return 8;
   }
 
-  // 7. Permesso senza rientro dopo ingresso del giorno (es. P 07.03 + PR 12.32)
-  const senzaRientro =
-    !String(dati.oraRientro || "").trim() &&
-    normalizzaTesto((dati as Presenza & { rientro?: string }).rientro) !== "SI";
+  const haRientro = haRientroEffettivo(dati);
 
   const isPermesso =
     statoNorm.includes("PERMESS") ||
@@ -3370,6 +3515,26 @@ const calcolaOreLavorateConContestoGiorno = (
     permessoNorm.includes("SINDACAL") ||
     permessoNorm.includes("ELETTORAL");
 
+  // Applica le 7 regole SOLO ai permessi che richiedono ORE e RIENTRO (sì/no)
+  if (isPermesso && haOreERientroRichiesti(dati)) {
+    const ingressoEffettivo = minFirma ?? ultimoIngressoGiornoMin;
+    const minPermesso = estraiMinutiPermesso(dati);
+    const esito7Regole = calcola7RegolePermesso(
+      ingressoEffettivo,
+      minPermesso,
+      haRientro,
+      minRientro,
+      minUscita
+    );
+    const nettoOreLav =
+      ultimoIngressoGiornoMin !== null && oreGiaConteggiateGiorno > 0
+        ? Math.max(0, esito7Regole.oreLavorate - oreGiaConteggiateGiorno)
+        : esito7Regole.oreLavorate;
+    return Number(nettoOreLav.toFixed(4));
+  }
+
+  // Permessi diretti / senza ore+rientro richiesti: comportamento esistente
+  const senzaRientro = !haRientro;
   if (isPermesso && senzaRientro && ultimoIngressoGiornoMin !== null) {
     const minPermesso = estraiMinutiPermesso(dati);
     if (minPermesso !== null && minPermesso > ultimoIngressoGiornoMin) {
@@ -3890,8 +4055,49 @@ function aggiungiPresenza(
   const oreGiaGiorno =
     giornoOre >= 1 && giornoOre <= 31 ? (mappaOreGiorno[giornoOre] ?? 0) : 0;
 
+  const statoPermessoCheck = normalizzaTesto(dati.stato);
+  const tipoPermessoCheck = normalizzaTesto(dati.tipoPermesso);
+  const isRecordPermesso =
+    statoPermessoCheck.includes("PERMESS") ||
+    tipoPermessoCheck.includes("PERMESS") ||
+    tipoPermessoCheck.includes("ART") ||
+    tipoPermessoCheck.includes("104") ||
+    tipoPermessoCheck.includes("VISITA") ||
+    tipoPermessoCheck.includes("CONGEDO") ||
+    tipoPermessoCheck.includes("SINDACAL") ||
+    tipoPermessoCheck.includes("ELETTORAL");
+
+  const rigaConPermessiGiorno = riga as RigaCartellino & {
+    __permessiGiorno?: Record<number, number>;
+  };
+  const mappaPermessiGiorno = rigaConPermessiGiorno.__permessiGiorno ?? {};
+  if (!rigaConPermessiGiorno.__permessiGiorno) {
+    rigaConPermessiGiorno.__permessiGiorno = mappaPermessiGiorno;
+  }
+  const permessiGiaGiorno =
+    giornoOre >= 1 && giornoOre <= 31 ? (mappaPermessiGiorno[giornoOre] ?? 0) : 0;
+
+  let datiEffettivi = dati;
+  if (isRecordPermesso && haOreERientroRichiesti(dati) && permessiGiaGiorno < 2) {
+    const ingressoEffettivo = minFirmaOre ?? ingressoPrecedente;
+    const minPerm = estraiMinutiPermesso(dati);
+    const esito7 = calcola7RegolePermesso(
+      ingressoEffettivo,
+      minPerm,
+      haRientroEffettivo(dati),
+      orarioToMinuti(dati.oraRientro),
+      orarioToMinuti(dati.oraUscita)
+    );
+    if (!(dati as any).calcolato && esito7.orePermesso > 0 && Number(dati.orePermesso || 0) === 0) {
+      datiEffettivi = { ...dati, orePermesso: esito7.orePermesso };
+    }
+  }
+  if (isRecordPermesso && giornoOre >= 1 && giornoOre <= 31) {
+    mappaPermessiGiorno[giornoOre] = Math.min(2, permessiGiaGiorno + 1);
+  }
+
   const oreCalcolate = calcolaOreLavorateConContestoGiorno(
-    dati,
+    datiEffettivi,
     ingressoPrecedente,
     oreGiaGiorno
   );
@@ -3942,21 +4148,21 @@ function aggiungiPresenza(
   }
 
   // PERMESSI VARI (tutti i tuoi permessi esistenti + i nuovi richiesti)
-  const permesso = normalizzaTesto(dati.tipoPermesso);
+  const permesso = normalizzaTesto(datiEffettivi.tipoPermesso);
   if (permesso.includes("PERMESSO RETRIBUITO") || permesso.includes("RETR")) {
     riga.permessoRetribuito++;
-    riga.orePermessoRetribuito += Number(dati.orePermesso || 0);
+    riga.orePermessoRetribuito += Number(datiEffettivi.orePermesso || 0);
   }
   if (permesso.includes("ART 51")) {
     riga.art51++;
-    riga.oreArt51 += Number(dati.orePermesso || 0);
+    riga.oreArt51 += Number(datiEffettivi.orePermesso || 0);
   }
   if (permesso.includes("ART.20") || permesso.includes("ART 20")) {
     riga.art20++;
-    riga.oreArt20 += Number(dati.orePermesso || 0);
+    riga.oreArt20 += Number(datiEffettivi.orePermesso || 0);
   }
   if (permesso.includes("ART.9") || permesso.includes("ART 9")) {
-    riga.oreArt9 += Number(dati.orePermesso || 0);
+    riga.oreArt9 += Number(datiEffettivi.orePermesso || 0);
   }
   if (permesso.includes("LEGGE 104")) {
     riga.legge104++;
@@ -4226,6 +4432,10 @@ export default function CartellinoDistretto() {
       aggiungiVoce(mat, riga.giornateContribuitive, "GIORNI CONTRIBUITIVI");
       aggiungiVoce(mat, riga.giorniPresenzaEffettiva, "GIORNI DI PRES.EFFETT.");
 
+      if (riga.cassaIntegrazione > 0) {
+        aggiungiVoce(mat, riga.cassaIntegrazione, "GIORNI CASSA INTEGR.");
+      }
+
       if (riga.ferie > 0) {
         aggiungiVoce(mat, riga.ferie, "GIORNI DI FERIE");
       }
@@ -4235,16 +4445,15 @@ export default function CartellinoDistretto() {
 
       aggiungiVoce(mat, formattaOreColon(riga.totaleOre), "ORE DI PRESENZA");
 
-      aggiungiVoce(mat, riga.km0_10, "FASCIA 1");
-      aggiungiVoce(mat, riga.km11_20, "FASCIA 2");
-      aggiungiVoce(mat, riga.km21_30, "FASCIA 3");
-      aggiungiVoce(mat, riga.km31_40, "FASCIA 4");
-      aggiungiVoce(mat, riga.km41_50, "FASCIA 5");
-      aggiungiVoce(mat, riga.km51_60, "FASCIA 6");
-      aggiungiVoce(mat, riga.km61_90, "FASCIA 7");
-      aggiungiVoce(mat, riga.km91_120, "FASCIA 8");
-      aggiungiVoce(mat, riga.kmOltre120, "FASCIA 9");
-      aggiungiVoce(mat, 0, "FASCIA 10");
+      aggiungiVoce(mat, riga.km0_10, "INDENNITA KM DA 4 A 10");
+      aggiungiVoce(mat, riga.km11_20, "INDENNITA KM DA 11 A 20");
+      aggiungiVoce(mat, riga.km21_30, "INDENNITA KM DA 21 A 30");
+      aggiungiVoce(mat, riga.km31_40, "INDENNITA KM DA 31 A 40");
+      aggiungiVoce(mat, riga.km41_50, "INDENNITA KM DA 41 A 50");
+      aggiungiVoce(mat, riga.km51_60, "INDENNITA KM DA 51 A 60");
+      aggiungiVoce(mat, riga.km61_90, "INDENNITA KM DA 61 A 90");
+      aggiungiVoce(mat, riga.km91_120, "INDENNITA KM DA 91 A 120");
+      aggiungiVoce(mat, riga.kmOltre120, "INDENNITA KM OLTRE 120");
 
       aggiungiVoce(mat, riga.totaleKm, "CHILOMETRI TOTALI");
       aggiungiVoce(
@@ -4365,6 +4574,27 @@ export default function CartellinoDistretto() {
       );
       const snapshotFirme = await getDocs(qFirme);
 
+      const snapshotUsate = await getDocs(
+  query(
+    collection(db, "presenze"),
+    where("distretto", "==", distretto),
+    where("anno", "==", anno),
+    where("stato", "==", "Ferie")
+  )
+);
+
+const dateFerie: Record<string, Set<string>> = {};
+snapshotUsate.forEach((docSnap) => {
+  const d = docSnap.data();
+  const mat = trovaMatricolaIndividuale(d.nome || "", distretto);
+  const giornoSettimana = new Date(`${d.dataLavorativa}T12:00:00`).getDay();
+  // salta mesi successivi, sabati e domeniche
+  if (!mat || Number(d.mese) > Number(mese)) return;
+  if (giornoSettimana === 0 || giornoSettimana === 6) return;
+  if (!dateFerie[mat]) dateFerie[mat] = new Set();
+  dateFerie[mat].add(d.dataLavorativa);
+});
+
       const feriePerMatricola: Record<string, number> = {};
       snapshotFerie.forEach((docSnap) => {
         const d = docSnap.data();
@@ -4469,6 +4699,7 @@ export default function CartellinoDistretto() {
 
      snapshotPresenze.forEach((docSnap) => {
         const p = convertiPresenza(docSnap.data());
+        (p as any).rientro = docSnap.data().rientro;
         const matCapoDoc = normalizzaMatricola(p.matricolaSquadra);
         const nomeCapoDoc = normalizzaTesto(p.caposquadra);
         const sq =
@@ -4482,6 +4713,22 @@ export default function CartellinoDistretto() {
         }
         presenzePerSquadra[sq].push(p);
       });
+
+      const giornate: Record<string, any[]> = {};
+Object.values(presenzePerSquadra).flat().forEach((p) => {
+  (giornate[`${normalizzaTesto(p.nome)}_${p.giorno}`] ||= []).push(p);
+});
+Object.values(giornate).forEach((records) => {
+  const esito = calcolaGiornata(records);
+  console.log("GIORNATA", JSON.stringify({
+  esito,
+  records: records.map((r) => [r.nome, r.giorno, r.stato, r.oraFirma, r.rientro, r.oraRientro, r.oraUscita]),
+}));
+  if (!esito) return;
+  records.forEach((r) => { r.oreLavorate = 0; r.orePermesso = 0; r.calcolato = true; });
+  esito.permessi.forEach((p) => { p.record.orePermesso = p.orePermesso; });
+  esito.permessi[0].record.oreLavorate = esito.oreLavorate;
+});
 
       Object.keys(capiPerSquadra).forEach((sq) => squadreRilevate.add(sq));
       Object.keys(firmePerSquadraEGiorno).forEach((chiave) => {
@@ -4558,9 +4805,9 @@ export default function CartellinoDistretto() {
             op.codiceIstat = await ricavaCodiceIstatDaPosizione(op.posizioneEsempio);
           }
           const mat = normalizzaMatricola(op.matricolaSquadra);
-          const ferieMaturate = 2.16;
-          const ferieUsate = feriePerMatricola[mat] || 0;
-          const saldoCalcolato = Math.max(0, ferieMaturate - ferieUsate);
+         const ferieMaturate = Number((1.83 * Number(mese)).toFixed(2));
+const ferieUsate = dateFerie[mat]?.size || 0;
+const saldoCalcolato = Number(Math.max(0, ferieMaturate - ferieUsate).toFixed(2));
           op.ferieMaturate = ferieMaturate;
           op.ferieUsate = ferieUsate;
           op.saldoFerie =
@@ -4626,9 +4873,9 @@ export default function CartellinoDistretto() {
           });
 
           const matCapo = normalizzaMatricola(capo.matricola);
-          const ferieMaturateCapo = 2.16;
-          const ferieUsateCapo = feriePerMatricola[matCapo] || 0;
-          const saldoCalcolatoCapo = Math.max(0, ferieMaturateCapo - ferieUsateCapo);
+        const ferieMaturateCapo = Number((1.83 * Number(mese)).toFixed(2));
+const ferieUsateCapo = dateFerie[matCapo]?.size || 0;
+const saldoCalcolatoCapo = Number(Math.max(0, ferieMaturateCapo - ferieUsateCapo).toFixed(2));
           rigaCapo.ferieMaturate = ferieMaturateCapo;
           rigaCapo.ferieUsate = ferieUsateCapo;
           rigaCapo.saldoFerie =
